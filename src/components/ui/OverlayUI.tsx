@@ -37,6 +37,7 @@ export const OverlayUI: React.FC = () => {
   const [showWisdom, setShowWisdom] = useState(false);
   const [currentWisdom, setCurrentWisdom] = useState('');
   const [inStreamZone, setInStreamZone] = useState(false);
+  const [showStreamGuide, setShowStreamGuide] = useState(false);
 
   useEffect(() => {
     // 닉네임 연동 및 멀티플레이어 접속자 수 구독
@@ -44,8 +45,22 @@ export const OverlayUI: React.FC = () => {
     const unsub = multiplayer.subscribeCount((count) => {
       setOnlineCount(count);
     });
+    let guideTimer: number | null = null;
     const unsubZone = subscribeStreamZone((inZone) => {
       setInStreamZone(inZone);
+      if (guideTimer !== null) {
+        window.clearTimeout(guideTimer);
+        guideTimer = null;
+      }
+      if (inZone) {
+        // 구역에 들어서면 큰 설명서를 띄우고 3초 후 자동으로 사라지게 하여 버튼만 남김
+        setShowStreamGuide(true);
+        guideTimer = window.setTimeout(() => {
+          setShowStreamGuide(false);
+        }, 3000);
+      } else {
+        setShowStreamGuide(false);
+      }
     });
 
     // 은은한 자연 풍경 소리 시작
@@ -54,6 +69,7 @@ export const OverlayUI: React.FC = () => {
     return () => {
       unsub();
       unsubZone();
+      if (guideTimer !== null) window.clearTimeout(guideTimer);
     };
   }, []);
 
@@ -256,83 +272,86 @@ export const OverlayUI: React.FC = () => {
         </span>
       </footer>
 
-      {/* 2-B. 개천 다리 상류 양쪽 3m 구역 진입 시 화면 좌측 절반에 표시되는 큰 설명서 & 종이배 띄우기 버튼 */}
+      {/* 2-B. 개천 다리 상류 양쪽 3m 구역 진입 시: 설명서는 3초 후 사라지고 '분노' / '두려움' 버튼만 남음 */}
       {inStreamZone && (
         <div
           style={{
             position: 'absolute',
-            top: 82,
+            top: showStreamGuide ? 82 : 'auto',
             bottom: 92,
             left: 24,
             width: 'calc(46vw)',
             minWidth: 300,
             maxWidth: 580,
-            backgroundColor: 'rgba(28, 25, 23, 0.86)',
+            backgroundColor: showStreamGuide ? 'rgba(28, 25, 23, 0.86)' : 'rgba(28, 25, 23, 0.72)',
             backdropFilter: 'blur(12px)',
             borderRadius: 24,
             border: '1.5px solid rgba(245, 158, 11, 0.45)',
             boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)',
-            padding: '28px 26px',
+            padding: showStreamGuide ? '28px 26px' : '16px 20px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
             pointerEvents: 'auto',
             color: '#fafaf9',
+            transition: 'all 0.35s ease',
           }}
         >
-          {/* 상단 제목 및 설명 본문 영역 (추후 올려주실 본문이 들어갈 자리) */}
-          <div style={{ overflowY: 'auto', paddingRight: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-              <span style={{ fontSize: 24 }}>⛵</span>
-              <h2
+          {/* 상단 제목 및 설명 본문 영역 (진입 후 3초 동안만 표시되고 사라짐) */}
+          {showStreamGuide && (
+            <div style={{ overflowY: 'auto', paddingRight: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+                <span style={{ fontSize: 24 }}>⛵</span>
+                <h2
+                  style={{
+                    margin: 0,
+                    fontFamily: "'Noto Serif KR', serif",
+                    fontSize: 22,
+                    fontWeight: 700,
+                    color: '#fef3c7',
+                    letterSpacing: 1,
+                  }}
+                >
+                  마음 흘려보내기 안내
+                </h2>
+              </div>
+
+              <div
                 style={{
-                  margin: 0,
+                  height: 1,
+                  background: 'linear-gradient(to right, rgba(245,158,11,0.5), rgba(245,158,11,0.05))',
+                  marginBottom: 18,
+                }}
+              />
+
+              <div
+                style={{
                   fontFamily: "'Noto Serif KR', serif",
-                  fontSize: 22,
-                  fontWeight: 700,
-                  color: '#fef3c7',
-                  letterSpacing: 1,
+                  fontSize: 15,
+                  lineHeight: 1.85,
+                  color: '#e7e5e4',
+                  wordBreak: 'keep-all',
                 }}
               >
-                마음 흘려보내기 안내
-              </h2>
+                <p style={{ marginTop: 0 }}>
+                  이곳은 마음속에 머물고 있는 무거운 감정들을 종이배에 실어 맑은 시냇물에 흘려보내는 공간입니다.
+                </p>
+                <p style={{ color: '#fde68a', fontSize: 14 }}>
+                  (상세 설명서 내용은 추후 전달해 주시면 이 영역에 그대로 반영됩니다.)
+                </p>
+                <p style={{ marginBottom: 0 }}>
+                  아래의 <strong>‘분노’</strong> 또는 <strong>‘두려움’</strong> 버튼을 누르면, 해당 글씨가 적힌 종이배가 냇물에 띄워져 하류로 천천히 흘러가며 사라집니다.
+                </p>
+              </div>
             </div>
+          )}
 
-            <div
-              style={{
-                height: 1,
-                background: 'linear-gradient(to right, rgba(245,158,11,0.5), rgba(245,158,11,0.05))',
-                marginBottom: 18,
-              }}
-            />
-
-            <div
-              style={{
-                fontFamily: "'Noto Serif KR', serif",
-                fontSize: 15,
-                lineHeight: 1.85,
-                color: '#e7e5e4',
-                wordBreak: 'keep-all',
-              }}
-            >
-              <p style={{ marginTop: 0 }}>
-                이곳은 마음속에 머물고 있는 무거운 감정들을 종이배에 실어 맑은 시냇물에 흘려보내는 공간입니다.
-              </p>
-              <p style={{ color: '#fde68a', fontSize: 14 }}>
-                (상세 설명서 내용은 추후 전달해 주시면 이 영역에 그대로 반영됩니다.)
-              </p>
-              <p style={{ marginBottom: 0 }}>
-                아래의 <strong>‘분노’</strong> 또는 <strong>‘두려움’</strong> 버튼을 누르면, 해당 글씨가 적힌 종이배가 냇물에 띄워져 하류로 천천히 흘러가며 사라집니다.
-              </p>
-            </div>
-          </div>
-
-          {/* 하단 '분노' / '두려움' 종이배 띄우기 버튼 */}
+          {/* 하단 '분노' / '두려움' 종이배 띄우기 버튼 (3초 후에도 그대로 남아 언제든 선택 가능) */}
           <div
             style={{
-              marginTop: 20,
-              paddingTop: 18,
-              borderTop: '1px solid rgba(255, 255, 255, 0.14)',
+              marginTop: showStreamGuide ? 20 : 0,
+              paddingTop: showStreamGuide ? 18 : 0,
+              borderTop: showStreamGuide ? '1px solid rgba(255, 255, 255, 0.14)' : 'none',
               display: 'flex',
               flexDirection: 'column',
               gap: 10,

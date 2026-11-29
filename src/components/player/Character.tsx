@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { sharedControls } from './usePlayerControls';
+import { sharedControls, subscribePaperBoat } from './usePlayerControls';
 import { sound } from '../audio/SoundEffects';
 import { multiplayer } from '../multiplayer/MultiplayerService';
 import {
@@ -192,6 +192,18 @@ export const Character: React.FC = () => {
   const camAngleY = useRef(0.25);
   const isDragging = useRef(false);
   const prevMouse = useRef({ x: 0, y: 0 });
+  const prevInStreamZoneRef = useRef(false);
+  const watchStreamTimerRef = useRef(0);
+
+  // '분노' / '두려움' 종이배를 띄우면 캐릭터와 카메라가 종이배가 흘러가는 하류 냇물을 저절로 바라보도록 설정
+  useEffect(() => {
+    const unsub = subscribePaperBoat(() => {
+      watchStreamTimerRef.current = 3.5;
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
 
   // 마우스/터치 드래그로 카메라 시점 회전
   useEffect(() => {
@@ -513,6 +525,41 @@ export const Character: React.FC = () => {
     if (nowNearMaitreya !== nearMaitreyaRef.current) {
       nearMaitreyaRef.current = nowNearMaitreya;
       setIsNearMaitreya(nowNearMaitreya);
+    }
+
+    // 3-A2. 개천 상류 종이배 구역 진입 시 또는 종이배 띄우기 시 캐릭터와 카메라가 종이배가 흘러가는 냇물(하류)을 저절로 바라보도록 각도 조절
+    if (sharedControls.inStreamZone && !prevInStreamZoneRef.current) {
+      watchStreamTimerRef.current = 2.6;
+    }
+    prevInStreamZoneRef.current = sharedControls.inStreamZone;
+
+    if (inputLength > 0.15 || isDragging.current) {
+      watchStreamTimerRef.current = 0;
+    }
+
+    if (watchStreamTimerRef.current > 0) {
+      watchStreamTimerRef.current -= delta;
+      // 캐릭터 위치에서 종이배가 흘러가는 냇물 중심(약 4m 하류 지점)을 바라보는 방향 계산
+      const lookTargetZ = position.current.z + 4.2;
+      const lookTargetX = getStreamCenterX(lookTargetZ);
+      const targetCharRot = Math.atan2(
+        lookTargetX - position.current.x,
+        lookTargetZ - position.current.z
+      );
+
+      let charDiff = targetCharRot - currentRotation.current;
+      while (charDiff < -Math.PI) charDiff += Math.PI * 2;
+      while (charDiff > Math.PI) charDiff -= Math.PI * 2;
+      currentRotation.current += charDiff * Math.min(1, delta * 5);
+      group.current.rotation.y = currentRotation.current;
+
+      // 3인칭 카메라도 캐릭터 등 뒤에서 종이배가 흘러가는 방향을 바라보도록 camAngleX를 정렬
+      const targetCamAngleX = targetCharRot + Math.PI;
+      let camDiff = targetCamAngleX - camAngleX.current;
+      while (camDiff < -Math.PI) camDiff += Math.PI * 2;
+      while (camDiff > Math.PI) camDiff -= Math.PI * 2;
+      camAngleX.current += camDiff * Math.min(1, delta * 4.5);
+      camAngleY.current = THREE.MathUtils.lerp(camAngleY.current, 0.30, Math.min(1, delta * 4));
     }
 
     // 3-B. 법당 내 30장 좌복 위에 올라섰는지 감지

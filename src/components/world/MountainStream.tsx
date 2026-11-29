@@ -2,14 +2,14 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
-export const BRIDGE_Z = 6.0;
-export const BRIDGE_HALF_WIDTH = 0.65;  // 다리 통행 가능 폭 (z: 5.35 ~ 6.65, 총 폭 1.3m의 아담한 다리)
-export const BRIDGE_HALF_LENGTH = 1.85; // 다리 길이 반경 (x: 9.35 ~ 13.05, 총 길이 3.7m)
+export const BRIDGE_Z = 14.5;           // 냇물이 하류(남쪽)로 내려오며 오른쪽(+X)으로 굽이치는 정점 위치
+export const BRIDGE_HALF_WIDTH = 0.65;  // 다리 통행 가능 폭 (총 폭 1.3m의 아담한 다리)
+export const BRIDGE_HALF_LENGTH = 1.85; // 다리 길이 반경 (총 길이 3.7m)
 export const STREAM_BLOCK_HALF_WIDTH = 1.52; // 개울물 진입 차단 반경
 
 // 법당 오른쪽 개천의 중심 X 좌표 (북쪽 z=-36 에서 남쪽 z=+36 으로 구비구비 흐르는 곡선)
 export function getStreamCenterX(z: number): number {
-  return 13.2 - Math.cos((z - BRIDGE_Z) * 0.36) * 2.0 + Math.sin((z - BRIDGE_Z) * 0.18) * 0.7;
+  return 13.2 - Math.cos((z - 6.0) * 0.36) * 2.0 + Math.sin((z - 6.0) * 0.18) * 0.7;
 }
 
 // 다리 위에서의 아치형 바닥 높이 계산

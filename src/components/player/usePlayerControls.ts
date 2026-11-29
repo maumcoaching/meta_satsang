@@ -13,6 +13,7 @@ export interface PlayerControlsState {
   joystickY: number;
   playerX: number;
   playerZ: number;
+  inStreamZone: boolean;
 }
 
 // 싱글톤 상태로 모바일 조이스틱과 키보드 입력을 공유
@@ -29,7 +30,40 @@ export const sharedControls: PlayerControlsState = {
   joystickY: 0,
   playerX: 0,
   playerZ: 34.5,
+  inStreamZone: false,
 };
+
+type StreamZoneListener = (inZone: boolean) => void;
+const streamZoneListeners = new Set<StreamZoneListener>();
+
+export function setStreamZoneActive(inZone: boolean) {
+  if (sharedControls.inStreamZone !== inZone) {
+    sharedControls.inStreamZone = inZone;
+    for (const cb of streamZoneListeners) cb(inZone);
+  }
+}
+
+export function subscribeStreamZone(cb: StreamZoneListener) {
+  streamZoneListeners.add(cb);
+  cb(sharedControls.inStreamZone);
+  return () => {
+    streamZoneListeners.delete(cb);
+  };
+}
+
+type BoatLaunchListener = (label: '분노' | '두려움') => void;
+const boatLaunchListeners = new Set<BoatLaunchListener>();
+
+export function triggerPaperBoat(label: '분노' | '두려움') {
+  for (const cb of boatLaunchListeners) cb(label);
+}
+
+export function subscribePaperBoat(cb: BoatLaunchListener) {
+  boatLaunchListeners.add(cb);
+  return () => {
+    boatLaunchListeners.delete(cb);
+  };
+}
 
 export function usePlayerControls() {
   const controls = useRef(sharedControls);

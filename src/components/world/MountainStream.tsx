@@ -1,29 +1,89 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
+import {
+  sharedControls,
+  setStreamZoneActive,
+  subscribePaperBoat,
+} from '../player/usePlayerControls';
 
 export const BRIDGE_Z = 14.5;           // 냇물이 하류(남쪽)로 내려오며 오른쪽(+X)으로 굽이치는 정점 위치
 export const BRIDGE_HALF_WIDTH = 0.65;  // 다리 통행 가능 폭 (총 폭 1.3m의 아담한 다리)
 export const BRIDGE_HALF_LENGTH = 1.85; // 다리 길이 반경 (총 길이 3.7m)
 export const STREAM_BLOCK_HALF_WIDTH = 1.52; // 개울물 진입 차단 반경
 
+// 다리 기준 상류(북쪽) 양쪽 3m 가량 바닥 표시 구역 (z: 10.6 ~ 13.8)
+export const UPSTREAM_ZONE_Z_MIN = BRIDGE_Z - BRIDGE_HALF_WIDTH - 3.25; // 10.6
+export const UPSTREAM_ZONE_Z_MAX = BRIDGE_Z - BRIDGE_HALF_WIDTH - 0.05; // 13.8
+export const UPSTREAM_BANK_INNER = 1.48; // 개천 가장자리 시작 거리
+export const UPSTREAM_BANK_OUTER = 4.48; // 양쪽으로 3m 폭 (1.48 ~ 4.48)
+
 // 법당 오른쪽 개천의 중심 X 좌표 (북쪽 z=-36 에서 남쪽 z=+36 으로 구비구비 흐르는 곡선)
 export function getStreamCenterX(z: number): number {
   return 13.2 - Math.cos((z - 6.0) * 0.36) * 2.0 + Math.sin((z - 6.0) * 0.18) * 0.7;
 }
 
+// 캐릭터가 다리 상류 양쪽 3m 표시 구역 위에 올라섰는지 판정
+export function isInUpstreamReleaseZone(x: number, z: number): boolean {
+  if (z < UPSTREAM_ZONE_Z_MIN - 0.15 || z > UPSTREAM_ZONE_Z_MAX + 0.15) return false;
+  const cx = getStreamCenterX(z);
+  const dx = Math.abs(x - cx);
+  return dx >= UPSTREAM_BANK_INNER - 0.25 && dx <= UPSTREAM_BANK_OUTER + 0.2;
+}
+
 // 다리 위에서의 아치형 바닥 높이 계산
 export function getBridgeHeight(x: number, z: number): number {
   if (Math.abs(z - BRIDGE_Z) > BRIDGE_HALF_WIDTH + 0.08) return 0;
-  const centerX = getStreamCenterX(BRIDGE_Z); // 11.2
+  const centerX = getStreamCenterX(BRIDGE_Z);
   const dx = x - centerX;
   if (Math.abs(dx) > BRIDGE_HALF_LENGTH) return 0;
   const norm = dx / BRIDGE_HALF_LENGTH; // -1 ~ 1
   return Math.max(0, (1 - norm * norm) * 0.34);
 }
 
+interface PaperBoatItem {
+  id: number;
+  label: '분노' | '두려움';
+  startZ: number;
+  elapsed: number;
+  seed: number;
+}
+
+const BOAT_DRIFT_DURATION = 16.0; // 종이배가 천천히 하류로 흘러가 사라지는 시간 (16초)
+const BOAT_DRIFT_DISTANCE = 22.0; // 상류에서 다리 밑을 지나 하류로 흘러가는 거리 (22m)
+
 export const MountainStream: React.FC = () => {
   const waterMatRef = useRef<THREE.ShaderMaterial>(null);
+
+  // 흘러가는 종이배 목록 상태 및 애니메이션 참조
+  const [paperBoats, setPaperBoats] = useState<PaperBoatItem[]>([]);
+  const boatsRef = useRef<PaperBoatItem[]>([]);
+  const boatGroupRefs = useRef<Map<number, THREE.Group>>(new Map());
+  const nextBoatIdRef = useRef(1);
+
+  useEffect(() => {
+    const unsub = subscribePaperBoat((label) => {
+      // 현재 캐릭터의 Z 좌표(상류 표시 구역 내) 근처 물가에서 종이배를 띄움
+      const pZ = THREE.MathUtils.clamp(
+        sharedControls.playerZ,
+        UPSTREAM_ZONE_Z_MIN,
+        UPSTREAM_ZONE_Z_MAX
+      );
+      const newBoat: PaperBoatItem = {
+        id: nextBoatIdRef.current++,
+        label,
+        startZ: pZ,
+        elapsed: 0,
+        seed: Math.random() * Math.PI * 2,
+      };
+      boatsRef.current = [...boatsRef.current, newBoat];
+      setPaperBoats([...boatsRef.current]);
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
 
   // 1. getStreamCenterX(z) 수식을 그대로 따라가는 3D 스플라인 곡선 생성
   const streamCurve = useMemo(() => {
@@ -102,8 +162,8 @@ export const MountainStream: React.FC = () => {
       const t = (i + 0.5) / rockCount;
       const pt = streamCurve.getPointAt(t);
 
-      // 작은 다리 진입로(z: 4.8 ~ 7.2) 주변은 바위를 놓지 않아 다리를 편하게 건널 수 있게 함
-      if (Math.abs(pt.z - BRIDGE_Z) < 1.25) continue;
+      // 작은 다리 진입로 및 상류 3m 종이배 띄우기 구역(z: 10.3 ~ 15.8) 주변은 바위를 놓지 않아 편하게 서 있을 수 있게 함
+      if (pt.z >= UPSTREAM_ZONE_Z_MIN - 0.3 && pt.z <= BRIDGE_Z + 1.25) continue;
 
       const tangent = streamCurve.getTangentAt(t).normalize();
       const normal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
@@ -186,8 +246,102 @@ export const MountainStream: React.FC = () => {
     return list;
   }, []);
 
-  useFrame((state) => {
-    waterShaderMaterial.uniforms.uTime.value = state.clock.getElapsedTime();
+  // 4-B. 다리 기준 상류(북쪽) 양쪽으로 약 3m 가량 다른 색으로 표시되는 강변 바닥 구역 지오메트리
+  const { leftZoneGeo, rightZoneGeo } = useMemo(() => {
+    const buildBankStrip = (innerOff: number, outerOff: number, yH: number) => {
+      const segs = 28;
+      const positions = new Float32Array((segs + 1) * 2 * 3);
+      const uvs = new Float32Array((segs + 1) * 2 * 2);
+      const indices: number[] = [];
+
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const z = THREE.MathUtils.lerp(UPSTREAM_ZONE_Z_MIN, UPSTREAM_ZONE_Z_MAX, u);
+        const cx = getStreamCenterX(z);
+
+        const vIdx = i * 2;
+        positions[vIdx * 3 + 0] = cx + innerOff;
+        positions[vIdx * 3 + 1] = yH;
+        positions[vIdx * 3 + 2] = z;
+
+        positions[(vIdx + 1) * 3 + 0] = cx + outerOff;
+        positions[(vIdx + 1) * 3 + 1] = yH;
+        positions[(vIdx + 1) * 3 + 2] = z;
+
+        uvs[vIdx * 2 + 0] = 0;
+        uvs[vIdx * 2 + 1] = u;
+        uvs[(vIdx + 1) * 2 + 0] = 1;
+        uvs[(vIdx + 1) * 2 + 1] = u;
+
+        if (i < segs) {
+          const a = i * 2;
+          const b = i * 2 + 1;
+          const c = (i + 1) * 2;
+          const d = (i + 1) * 2 + 1;
+          indices.push(a, b, c, b, d, c);
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    return {
+      leftZoneGeo: buildBankStrip(-UPSTREAM_BANK_OUTER, -UPSTREAM_BANK_INNER, 0.024),
+      rightZoneGeo: buildBankStrip(UPSTREAM_BANK_INNER, UPSTREAM_BANK_OUTER, 0.024),
+    };
+  }, []);
+
+  useFrame((state, delta) => {
+    const time = state.clock.getElapsedTime();
+    waterShaderMaterial.uniforms.uTime.value = time;
+
+    // 1. 캐릭터가 다리 상류 양쪽 3m 표시 바닥 구역에 들어섰는지 실시간 감지
+    const inZone = isInUpstreamReleaseZone(sharedControls.playerX, sharedControls.playerZ);
+    setStreamZoneActive(inZone);
+
+    // 2. 띄워진 종이배들을 냇물 곡선을 따라 천천히 하류(+Z)로 흘려보내고 서서히 사라지게 함
+    if (boatsRef.current.length > 0) {
+      let removedAny = false;
+      for (const boat of boatsRef.current) {
+        boat.elapsed += delta;
+        const progress = boat.elapsed / BOAT_DRIFT_DURATION;
+        if (progress >= 1.0) {
+          removedAny = true;
+          continue;
+        }
+
+        const currZ = boat.startZ + progress * BOAT_DRIFT_DISTANCE;
+        const cx = getStreamCenterX(currZ) + Math.sin(time * 1.4 + boat.seed) * 0.22;
+        const nextZ = currZ + 0.35;
+        const nextX = getStreamCenterX(nextZ) + Math.sin((time + 0.2) * 1.4 + boat.seed) * 0.22;
+        const flowAngle = Math.atan2(nextX - cx, nextZ - currZ);
+
+        const grp = boatGroupRefs.current.get(boat.id);
+        if (grp) {
+          const bobY = 0.055 + Math.sin(time * 3.5 + boat.seed) * 0.014;
+          grp.position.set(cx, bobY, currZ);
+          grp.rotation.set(
+            Math.sin(time * 2.6 + boat.seed) * 0.06,
+            flowAngle,
+            Math.cos(time * 2.2 + boat.seed) * 0.08
+          );
+          // 마지막 25% 구간에서 물결 속으로 천천히 작아지며 사라짐
+          const fadeScale = progress > 0.75 ? Math.max(0.01, 1.0 - (progress - 0.75) / 0.25) : 1.0;
+          grp.scale.setScalar(fadeScale);
+        }
+      }
+
+      if (removedAny) {
+        boatsRef.current = boatsRef.current.filter((b) => b.elapsed < BOAT_DRIFT_DURATION);
+        setPaperBoats([...boatsRef.current]);
+      }
+    }
   });
 
   return (
@@ -201,6 +355,60 @@ export const MountainStream: React.FC = () => {
       <mesh ref={waterMatRef as any} geometry={waterGeometry}>
         <primitive object={waterShaderMaterial} attach="material" />
       </mesh>
+
+      {/* 2-B. 다리 기준 상류쪽 양쪽으로 3m 가량 다른 색으로 표시된 체험 바닥 구역 */}
+      <mesh geometry={leftZoneGeo} receiveShadow>
+        <meshStandardMaterial color="#e6ccb2" roughness={0.82} metalness={0.05} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh geometry={rightZoneGeo} receiveShadow>
+        <meshStandardMaterial color="#e6ccb2" roughness={0.82} metalness={0.05} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* 2-C. 냇물을 따라 천천히 하류로 흘러가며 사라지는 종이배들 ("분노" / "두려움") */}
+      {paperBoats.map((boat) => (
+        <group
+          key={boat.id}
+          ref={(el) => {
+            if (el) boatGroupRefs.current.set(boat.id, el);
+            else boatGroupRefs.current.delete(boat.id);
+          }}
+          position={[getStreamCenterX(boat.startZ), 0.055, boat.startZ]}
+        >
+          {/* 종이배 몸체 (양끝이 뾰족한 전통 종이배 조형) */}
+          <mesh position={[0, 0.03, 0]} scale={[0.52, 0.36, 1.15]} castShadow>
+            <octahedronGeometry args={[0.24, 0]} />
+            <meshStandardMaterial color="#fffbeb" roughness={0.45} />
+          </mesh>
+          {/* 종이배 중앙 삼각 돛 */}
+          <mesh position={[0, 0.13, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
+            <coneGeometry args={[0.13, 0.20, 4]} />
+            <meshStandardMaterial color="#fef3c7" roughness={0.4} />
+          </mesh>
+          {/* 종이배 위에 선명하게 적힌 글씨 ("분노" 또는 "두려움") */}
+          <Html position={[0, 0.34, 0]} center>
+            <div
+              style={{
+                padding: '3px 10px',
+                borderRadius: 12,
+                backgroundColor:
+                  boat.label === '분노'
+                    ? 'rgba(153, 27, 27, 0.88)'
+                    : 'rgba(30, 58, 138, 0.88)',
+                color: '#fef3c7',
+                border: '1px solid rgba(254, 243, 199, 0.7)',
+                fontSize: 13,
+                fontWeight: 700,
+                fontFamily: "'Noto Serif KR', serif",
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+              }}
+            >
+              ⛵ {boat.label}
+            </div>
+          </Html>
+        </group>
+      ))}
 
       {/* 3. 개천 기슭을 따라 놓인 자연석 강돌과 바위들 */}
       {bankRocks.map((rock, idx) => (

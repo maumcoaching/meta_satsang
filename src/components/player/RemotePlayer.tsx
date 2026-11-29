@@ -93,9 +93,9 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0, delta * 8);
       } else if (player.bow) {
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y - 0.05, delta * 8);
-        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
-        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0.42, delta * 8);
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y - 0.03, delta * 10);
+        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.08, delta * 10);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0.36, delta * 10);
       } else if (player.isMoving) {
         const walkBounce = Math.abs(Math.sin(time * 12)) * 0.04;
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y + walkBounce, delta * 15);
@@ -230,6 +230,14 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         rightLegRef.current.position.set(0.11, -0.22, 0);
         leftLegRef.current.rotation.set(1.2, 0.5, 0.2);
         rightLegRef.current.rotation.set(1.2, -0.5, -0.2);
+      } else if (player.bow) {
+        const bowTilt = bodyRef.current ? bodyRef.current.rotation.x : 0.36;
+        const legZOffset = -Math.sin(bowTilt) * 0.22;
+        const legYOffset = -0.25 + (1 - Math.cos(bowTilt)) * 0.15;
+        leftLegRef.current.position.set(-0.11, legYOffset, legZOffset);
+        rightLegRef.current.position.set(0.11, legYOffset, legZOffset);
+        leftLegRef.current.rotation.set(-bowTilt, 0, 0);
+        rightLegRef.current.rotation.set(-bowTilt, 0, 0);
       } else if (player.isMoving) {
         const walkPhase = time * 12;
         const legSwing = Math.sin(walkPhase) * 0.65;

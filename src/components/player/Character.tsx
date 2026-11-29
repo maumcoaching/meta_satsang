@@ -13,19 +13,15 @@ import {
   getBridgeHeight,
 } from '../world/MountainStream';
 
-// 지형 및 건축물 높이 감지 함수
+// 지형 및 건축물 높이 감지 함수 (단상/불단, 반가사유상 좌대, 금강좌 기단 등은 올라갈 수 없도록 제외)
 function getGroundHeight(x: number, z: number): number {
-  // 0. 개천 위 작은 아치형 나무 다리 (x ≈ 9.35 ~ 13.05, z ≈ 5.35 ~ 6.65)
+  // 0. 개천 위 작은 아치형 나무 다리
   const bridgeH = getBridgeHeight(x, z);
   if (bridgeH > 0) {
     return bridgeH;
   }
   // 1. 대형 확장 법당 내부 및 마루 (폭: x in [-6.8, 6.8], 깊이: z in [-6.8, 6.3], 마루 높이: 0.45m)
   if (Math.abs(x) <= 6.8 && z >= -6.8 && z <= 6.3) {
-    // 중앙 불단 (수미단: 폭 5.5m, 깊이 1.5m, 높이 1.32m)
-    if (Math.abs(x) <= 2.75 && z <= -4.8) {
-      return 1.32;
-    }
     return 0.45; // 원목 대청마루 바닥
   }
   // 2. 법당 앞 기단 돌계단 (z in [6.3, 7.6], x in [-2.5, 2.5], 높이: 0.22m)
@@ -39,15 +35,7 @@ function getGroundHeight(x: number, z: number): number {
   // 4. 서원동산 대형 원형 데크 - 서원동산 (중심: x=-24, z=12, 반경: 14m, 높이: 0.18)
   const distToCircleDeck = Math.hypot(x - (-24), z - 12);
   if (distToCircleDeck <= 14.1) {
-    // 서원동산 중앙 화강암 석조 좌대 (중심: x=-24, z=12, 폭 1.7m, 좌대 높이 1.27m)
-    if (Math.abs(x - (-24)) <= 0.85 && Math.abs(z - 12) <= 0.85) {
-      return 1.27;
-    }
-    // 서원동산 안쪽 금강좌 기단석 (중심: x=-24, z=3.5, 폭 12.2m, 깊이 3.8m, 기단 높이 0.70m)
-    if (Math.abs(x - (-24)) <= 6.1 && z >= 1.6 && z <= 5.4) {
-      return 0.70;
-    }
-    return 0.18; // 금강좌 뒤편 순례 보행로를 포함한 서원동산 원목 데크 바닥
+    return 0.18; // 서원동산 원목 데크 바닥
   }
   // 5. 연못에서 원형 데크로 이어지는 연결 디딤돌
   if (x >= -15.0 && x <= -9.0 && z >= 4.0 && z <= 10.5) {
@@ -55,6 +43,66 @@ function getGroundHeight(x: number, z: number): number {
   }
   return 0.0;
 }
+
+// 사각형(AABB) 장애물 충돌 밀어내기 헬퍼 (캐릭터 반경 pad 포함)
+function pushOutOfBox(
+  pos: THREE.Vector3,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  pad = 0.36
+) {
+  const bMinX = minX - pad;
+  const bMaxX = maxX + pad;
+  const bMinZ = minZ - pad;
+  const bMaxZ = maxZ + pad;
+
+  if (pos.x > bMinX && pos.x < bMaxX && pos.z > bMinZ && pos.z < bMaxZ) {
+    const dLeft = pos.x - bMinX;
+    const dRight = bMaxX - pos.x;
+    const dFront = bMaxZ - pos.z;
+    const dBack = pos.z - bMinZ;
+    const minD = Math.min(dLeft, dRight, dFront, dBack);
+
+    if (minD === dLeft) pos.x = bMinX;
+    else if (minD === dRight) pos.x = bMaxX;
+    else if (minD === dFront) pos.z = bMaxZ;
+    else pos.z = bMinZ;
+  }
+}
+
+// 원형(Cylinder) 장애물 충돌 밀어내기 헬퍼
+function pushOutOfCircle(pos: THREE.Vector3, cx: number, cz: number, radius: number) {
+  const dx = pos.x - cx;
+  const dz = pos.z - cz;
+  const dist = Math.hypot(dx, dz);
+  if (dist < radius) {
+    if (dist < 0.0001) {
+      pos.z = cz + radius;
+    } else {
+      pos.x = cx + (dx / dist) * radius;
+      pos.z = cz + (dz / dist) * radius;
+    }
+  }
+}
+
+const TEMPLE_PILLARS: [number, number][] = [
+  [-6.5, -6.5], [-6.5, -2.2], [-6.5, 2.2], [-6.5, 6.2],
+  [6.5, -6.5], [6.5, -2.2], [6.5, 2.2], [6.5, 6.2],
+  [-2.2, -6.5], [2.2, -6.5], [-2.2, 6.2], [2.2, 6.2],
+];
+
+const PINE_TREE_COLLIDERS: { x: number; z: number; r: number }[] = [
+  { x: -9, z: -5, r: 0.85 },
+  { x: -12, z: 2, r: 0.78 },
+  { x: -8, z: 8, r: 0.82 },
+  { x: 9, z: -6, r: 0.88 },
+  { x: 17.2, z: 3, r: 0.82 },
+  { x: 8, z: 10, r: 0.84 },
+  { x: -5, z: -11, r: 0.86 },
+  { x: 6, z: -12, r: 0.82 },
+];
 
 const CUSHION_COLS = [-4.6, -3.1, -1.6, 1.6, 3.1, 4.6];
 const CUSHION_ROWS = [3.8, 2.0, 0.2, -1.6, -3.4];
@@ -231,12 +279,41 @@ export const Character: React.FC = () => {
         }
       }
 
-      // 연못(중심: x=-7, z=4, 반경 3.45m) 물속 진입 차단
-      const distToPond = Math.hypot(position.current.x - (-7), position.current.z - 4);
-      if (distToPond < 3.45) {
-        const angle = Math.atan2(position.current.z - 4, position.current.x - (-7));
-        position.current.x = -7 + Math.cos(angle) * 3.45;
-        position.current.z = 4 + Math.sin(angle) * 3.45;
+      // 연못(중심: x=-7, z=4, 반경 3.95m — 테두리 자연석 바위 포함) 물속 및 바위 겹침 차단
+      pushOutOfCircle(position.current, -7, 4, 3.95);
+
+      // [A] 법당 내부 수미단(불단 단상: 중심 x=0, z=-5.6, 폭 5.5m, 깊이 1.55m) 올라가기 및 겹침 차단
+      pushOutOfBox(position.current, -2.75, 2.75, -6.4, -4.82, 0.36);
+
+      // [B] 법당 12개 배흘림 기둥 충돌 처리
+      for (const [px, pz] of TEMPLE_PILLARS) {
+        pushOutOfCircle(position.current, px, pz, 0.56);
+      }
+
+      // [C] 법당 입구 우측 석등(3.2, 7.8) 및 좌측 '사단법인 삿상명상' 입간판(-3.2, 7.8) 충돌 처리
+      pushOutOfBox(position.current, 2.8, 3.6, 7.4, 8.2, 0.36);
+      pushOutOfBox(position.current, -3.66, -2.74, 7.62, 7.98, 0.36);
+
+      // [D] 서원동산 중앙 반가사유상 석조 좌대(-24, 12) 및 옆 소품 선반(-25.12, 12.25) 올라가기/겹침 차단
+      pushOutOfBox(position.current, -24.85, -23.15, 11.15, 12.85, 0.38);
+      pushOutOfBox(position.current, -25.35, -24.89, 12.05, 12.45, 0.34);
+
+      // [E] 서원동산 금강좌 거대 바위 기단석(x: -30.1 ~ -17.9, z: 1.6 ~ 5.4) 및 앞뒤 촛대 기도대 올라가기/겹침 차단
+      pushOutOfBox(position.current, -30.1, -17.9, 1.6, 5.4, 0.38);
+      pushOutOfBox(position.current, -26.25, -21.75, 4.7, 5.65, 0.36);
+      pushOutOfBox(position.current, -25.95, -22.05, 1.45, 2.3, 0.36);
+
+      // [F] 서원동산 둘레 8개 정원 등롱 충돌 처리
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2;
+        const lx = -24 + Math.cos(angle) * 13.4;
+        const lz = 12 + Math.sin(angle) * 13.4;
+        pushOutOfCircle(position.current, lx, lz, 0.54);
+      }
+
+      // [G] 도량 내 소나무 줄기 8그루 충돌 처리
+      for (const tree of PINE_TREE_COLLIDERS) {
+        pushOutOfCircle(position.current, tree.x, tree.z, tree.r);
       }
 
       // 캐릭터가 이동하는 방향을 바라보도록 부드럽게 회전
@@ -375,9 +452,10 @@ export const Character: React.FC = () => {
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0, delta * 8);
       } else if (sharedControls.bow) {
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y - 0.05, delta * 8);
-        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
-        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0.42, delta * 8);
+        // 합장 반배: 하반신(다리)은 바닥에 그대로 서 있도록 두고, 허리를 기준으로 상반신만 앞으로 숙임
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y - 0.03, delta * 10);
+        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.08, delta * 10);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0.36, delta * 10);
       } else if (isMoving) {
         const walkBounce = Math.abs(Math.sin(time * 12)) * 0.04;
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y + walkBounce, delta * 15);
@@ -516,6 +594,15 @@ export const Character: React.FC = () => {
         rightLegRef.current.position.set(0.11, -0.22, 0);
         leftLegRef.current.rotation.set(1.2, 0.5, 0.2);
         rightLegRef.current.rotation.set(1.2, -0.5, -0.2);
+      } else if (sharedControls.bow) {
+        // 합장 중일 때: 상반신(bodyRef)이 앞으로 기울어져도 하반신(두 다리와 발)은 제자리에 수직으로 곧게 서 있도록 역보정
+        const bowTilt = bodyRef.current ? bodyRef.current.rotation.x : 0.36;
+        const legZOffset = -Math.sin(bowTilt) * 0.22;
+        const legYOffset = -0.25 + (1 - Math.cos(bowTilt)) * 0.15;
+        leftLegRef.current.position.set(-0.11, legYOffset, legZOffset);
+        rightLegRef.current.position.set(0.11, legYOffset, legZOffset);
+        leftLegRef.current.rotation.set(-bowTilt, 0, 0);
+        rightLegRef.current.rotation.set(-bowTilt, 0, 0);
       } else if (isMoving) {
         const walkPhase = time * 12;
         const legSwing = Math.sin(walkPhase) * 0.65;

@@ -62,34 +62,34 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
 
         if (prostratePhase < 0.55) {
           targetY = BASE_BODY_Y - 0.02;
-          targetZ = 0;
-          targetRotX = 0.22;
+          targetZ = 0.04;
+          targetRotX = 0.24;
         } else if (prostratePhase < 1.35) {
           const p = THREE.MathUtils.smoothstep((prostratePhase - 0.55) / 0.8, 0, 1);
-          targetY = THREE.MathUtils.lerp(BASE_BODY_Y - 0.02, 0.24, p);
-          targetZ = THREE.MathUtils.lerp(0, -0.10, p);
-          targetRotX = THREE.MathUtils.lerp(0.22, 1.35, p);
+          targetY = THREE.MathUtils.lerp(BASE_BODY_Y - 0.02, 0.28, p);
+          targetZ = THREE.MathUtils.lerp(0.04, 0.06, p);
+          targetRotX = THREE.MathUtils.lerp(0.24, 1.32, p);
         } else if (prostratePhase < 2.35) {
-          targetY = 0.23;
-          targetZ = -0.10;
-          targetRotX = 1.38;
+          targetY = 0.28;
+          targetZ = 0.06;
+          targetRotX = 1.35;
         } else if (prostratePhase < 3.15) {
           const p = THREE.MathUtils.smoothstep((prostratePhase - 2.35) / 0.8, 0, 1);
-          targetY = THREE.MathUtils.lerp(0.23, BASE_BODY_Y - 0.02, p);
-          targetZ = THREE.MathUtils.lerp(-0.10, 0, p);
-          targetRotX = THREE.MathUtils.lerp(1.38, 0.22, p);
+          targetY = THREE.MathUtils.lerp(0.28, BASE_BODY_Y - 0.02, p);
+          targetZ = THREE.MathUtils.lerp(0.06, 0.04, p);
+          targetRotX = THREE.MathUtils.lerp(1.35, 0.24, p);
         } else {
           const p = THREE.MathUtils.smoothstep((prostratePhase - 3.15) / 0.5, 0, 1);
           targetY = THREE.MathUtils.lerp(BASE_BODY_Y - 0.02, BASE_BODY_Y, p);
-          targetZ = 0;
-          targetRotX = THREE.MathUtils.lerp(0.22, 0, p);
+          targetZ = THREE.MathUtils.lerp(0.04, 0, p);
+          targetRotX = THREE.MathUtils.lerp(0.24, 0, p);
         }
 
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, targetY, delta * 14);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, targetZ, delta * 14);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetRotX, delta * 14);
       } else if (player.meditate) {
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.32, delta * 8);
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.34, delta * 8);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0, delta * 8);
       } else if (player.bow && player.isMoving) {
@@ -212,29 +212,30 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
     // 다리 애니메이션
     if (leftLegRef.current && rightLegRef.current) {
       if (prostratePhase >= 0) {
-        let legBend = 0;
-        let legY = -0.25;
+        const bodyTilt = bodyRef.current ? bodyRef.current.rotation.x : 0;
+        let kneelRatio = 0;
         if (prostratePhase >= 0.55 && prostratePhase < 1.35) {
-          const p = THREE.MathUtils.smoothstep((prostratePhase - 0.55) / 0.8, 0, 1);
-          legBend = THREE.MathUtils.lerp(0, 1.48, p);
-          legY = THREE.MathUtils.lerp(-0.25, -0.16, p);
+          kneelRatio = THREE.MathUtils.smoothstep((prostratePhase - 0.55) / 0.8, 0, 1);
         } else if (prostratePhase >= 1.35 && prostratePhase < 2.35) {
-          legBend = 1.48;
-          legY = -0.16;
+          kneelRatio = 1.0;
         } else if (prostratePhase >= 2.35 && prostratePhase < 3.15) {
-          const p = THREE.MathUtils.smoothstep((prostratePhase - 2.35) / 0.8, 0, 1);
-          legBend = THREE.MathUtils.lerp(1.48, 0, p);
-          legY = THREE.MathUtils.lerp(-0.16, -0.25, p);
+          kneelRatio = 1.0 - THREE.MathUtils.smoothstep((prostratePhase - 2.35) / 0.8, 0, 1);
         }
-        leftLegRef.current.position.set(-0.11, legY, 0);
-        rightLegRef.current.position.set(0.11, legY, 0);
-        leftLegRef.current.rotation.set(legBend, 0, 0);
-        rightLegRef.current.rotation.set(legBend, 0, 0);
+
+        const worldLegRotX = kneelRatio * 1.38;
+        const localLegRotX = worldLegRotX - bodyTilt;
+        const legY = THREE.MathUtils.lerp(-0.25, -0.04, kneelRatio);
+        const legZ = THREE.MathUtils.lerp(0, -0.18, kneelRatio);
+
+        leftLegRef.current.position.set(-0.11, legY, legZ);
+        rightLegRef.current.position.set(0.11, legY, legZ);
+        leftLegRef.current.rotation.set(localLegRotX, 0, 0);
+        rightLegRef.current.rotation.set(localLegRotX, 0, 0);
       } else if (player.meditate) {
-        leftLegRef.current.position.set(-0.11, -0.22, 0);
-        rightLegRef.current.position.set(0.11, -0.22, 0);
-        leftLegRef.current.rotation.set(1.2, 0.5, 0.2);
-        rightLegRef.current.rotation.set(1.2, -0.5, -0.2);
+        leftLegRef.current.position.set(-0.18, -0.22, 0.10);
+        rightLegRef.current.position.set(0.18, -0.22, 0.14);
+        leftLegRef.current.rotation.set(-1.35, -0.35, -1.25);
+        rightLegRef.current.rotation.set(-1.35, 0.35, 1.25);
       } else if (player.bow && !player.isMoving) {
         const bowTilt = bodyRef.current ? bodyRef.current.rotation.x : 0.36;
         const legZOffset = -Math.sin(bowTilt) * 0.22;
@@ -515,8 +516,12 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
           </group>
         </group>
 
-        {/* 10. 왼다리 & 고무신 */}
+        {/* 10. 왼다리 & 무릎 & 고무신 */}
         <group ref={leftLegRef} position={[-0.11, -0.25, 0]}>
+          <mesh position={[0, 0, 0]} castShadow>
+            <sphereGeometry args={[0.068, 12, 12]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.9} />
+          </mesh>
           <mesh position={[0, -0.15, 0]} castShadow>
             <cylinderGeometry args={[0.065, 0.07, 0.30, 12]} />
             <meshStandardMaterial color="#a8a29e" roughness={0.9} />
@@ -531,8 +536,12 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
           </mesh>
         </group>
 
-        {/* 11. 오른다리 & 고무신 */}
+        {/* 11. 오른다리 & 무릎 & 고무신 */}
         <group ref={rightLegRef} position={[0.11, -0.25, 0]}>
+          <mesh position={[0, 0, 0]} castShadow>
+            <sphereGeometry args={[0.068, 12, 12]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.9} />
+          </mesh>
           <mesh position={[0, -0.15, 0]} castShadow>
             <cylinderGeometry args={[0.065, 0.07, 0.30, 12]} />
             <meshStandardMaterial color="#a8a29e" roughness={0.9} />

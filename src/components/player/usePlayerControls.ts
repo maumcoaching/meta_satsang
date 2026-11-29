@@ -90,9 +90,6 @@ export function usePlayerControls() {
         case 'ArrowRight':
           sharedControls.right = true;
           break;
-        case 'Space':
-          sharedControls.jump = true;
-          break;
         case 'KeyE':
           sharedControls.meditate = !sharedControls.meditate;
           if (sharedControls.meditate) sharedControls.bow = false;
@@ -121,9 +118,6 @@ export function usePlayerControls() {
         case 'KeyD':
         case 'ArrowRight':
           sharedControls.right = false;
-          break;
-        case 'Space':
-          sharedControls.jump = false;
           break;
       }
     };

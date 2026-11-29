@@ -184,8 +184,6 @@ export const Character: React.FC = () => {
 
   // 물리 및 위치 상태
   const position = useRef(new THREE.Vector3(0, 0, 34.5)); // 도량 남쪽 들머리 (기존 출발지 z=4.5에서 남쪽으로 30m 떨어진 위치)
-  const velocityY = useRef(0);
-  const isGrounded = useRef(true);
   const currentRotation = useRef(Math.PI); // 북쪽(법당 및 도량 정면)을 바라보고 시작
   const stepTimer = useRef(0);
 
@@ -498,26 +496,9 @@ export const Character: React.FC = () => {
       }
     }
 
-    // 3. 지형 높이 판정 및 점프/중력 처리
+    // 3. 지형 높이 판정 (점프 기능 제거)
     const currentGroundY = getGroundHeight(position.current.x, position.current.z);
-
-    if (sharedControls.jump && isGrounded.current && !sharedControls.meditate) {
-      velocityY.current = 5.2;
-      isGrounded.current = false;
-    }
-
-    if (!isGrounded.current) {
-      velocityY.current -= 16 * delta;
-      position.current.y += velocityY.current * delta;
-
-      if (position.current.y <= currentGroundY) {
-        position.current.y = currentGroundY;
-        velocityY.current = 0;
-        isGrounded.current = true;
-      }
-    } else {
-      position.current.y = THREE.MathUtils.lerp(position.current.y, currentGroundY, Math.min(1, delta * 15));
-    }
+    position.current.y = THREE.MathUtils.lerp(position.current.y, currentGroundY, Math.min(1, delta * 15));
 
     group.current.position.copy(position.current);
     sharedControls.playerX = position.current.x;
@@ -586,9 +567,9 @@ export const Character: React.FC = () => {
 
     if (bodyRef.current) {
       if (prostratePhase >= 0) {
-        // 오체투지 큰절 5단계 상체 움직임:
+        // 오체투지 큰절 5단계 상체 움직임 (발끝은 바닥에 닿고 무릎을 꿇은 채 상체를 앞으로 엎드림):
         // 0.0~0.55s: 서서 합장 반배
-        // 0.55~1.35s: 무릎 꿇고 상체를 깊이 숙여 엎드림
+        // 0.55~1.35s: 무릎을 바닥에 꿇고 상체를 깊이 숙여 엎드림
         // 1.35~2.35s: 이마를 바닥 가까이 대고 오체투지 유지
         // 2.35~3.15s: 무릎을 펴며 다시 일어섬
         // 3.15~3.65s: 마무리 합장 반배 후 정자세
@@ -598,34 +579,34 @@ export const Character: React.FC = () => {
 
         if (prostratePhase < 0.55) {
           targetY = BASE_BODY_Y - 0.02;
-          targetZ = 0;
-          targetRotX = 0.22;
+          targetZ = 0.04;
+          targetRotX = 0.24;
         } else if (prostratePhase < 1.35) {
           const p = THREE.MathUtils.smoothstep((prostratePhase - 0.55) / 0.8, 0, 1);
-          targetY = THREE.MathUtils.lerp(BASE_BODY_Y - 0.02, 0.24, p);
-          targetZ = THREE.MathUtils.lerp(0, -0.10, p);
-          targetRotX = THREE.MathUtils.lerp(0.22, 1.35, p);
+          targetY = THREE.MathUtils.lerp(BASE_BODY_Y - 0.02, 0.28, p);
+          targetZ = THREE.MathUtils.lerp(0.04, 0.06, p);
+          targetRotX = THREE.MathUtils.lerp(0.24, 1.32, p);
         } else if (prostratePhase < 2.35) {
-          targetY = 0.23;
-          targetZ = -0.10;
-          targetRotX = 1.38;
+          targetY = 0.28;
+          targetZ = 0.06;
+          targetRotX = 1.35;
         } else if (prostratePhase < 3.15) {
           const p = THREE.MathUtils.smoothstep((prostratePhase - 2.35) / 0.8, 0, 1);
-          targetY = THREE.MathUtils.lerp(0.23, BASE_BODY_Y - 0.02, p);
-          targetZ = THREE.MathUtils.lerp(-0.10, 0, p);
-          targetRotX = THREE.MathUtils.lerp(1.38, 0.22, p);
+          targetY = THREE.MathUtils.lerp(0.28, BASE_BODY_Y - 0.02, p);
+          targetZ = THREE.MathUtils.lerp(0.06, 0.04, p);
+          targetRotX = THREE.MathUtils.lerp(1.35, 0.24, p);
         } else {
           const p = THREE.MathUtils.smoothstep((prostratePhase - 3.15) / 0.5, 0, 1);
           targetY = THREE.MathUtils.lerp(BASE_BODY_Y - 0.02, BASE_BODY_Y, p);
-          targetZ = 0;
-          targetRotX = THREE.MathUtils.lerp(0.22, 0, p);
+          targetZ = THREE.MathUtils.lerp(0.04, 0, p);
+          targetRotX = THREE.MathUtils.lerp(0.24, 0, p);
         }
 
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, targetY, delta * 14);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, targetZ, delta * 14);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetRotX, delta * 14);
       } else if (sharedControls.meditate) {
-        const sitTargetY = 0.32;
+        const sitTargetY = 0.34;
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, sitTargetY, delta * 8);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0, delta * 8);
@@ -751,33 +732,37 @@ export const Character: React.FC = () => {
       }
     }
 
-    // 다리 걷기 및 무릎 꿇기 애니메이션
+    // 다리 걷기, 가부좌(책상다리) 좌선, 무릎 꿇고 발끝을 바닥에 붙인 절하기 애니메이션
     if (leftLegRef.current && rightLegRef.current) {
       if (prostratePhase >= 0) {
-        // 무릎을 꿇고 다리를 뒤로 접는 절 동작
-        let legBend = 0;
-        let legY = -0.25;
+        // 상체가 앞으로 숙여질 때 다리가 뒤로 허공에 들리지 않도록 bodyRef.rotation.x를 역보정하면서,
+        // 무릎은 앞쪽 바닥에 꿇고 정강이와 발끝은 뒤쪽 바닥에 가지런히 붙이는 자세
+        const bodyTilt = bodyRef.current ? bodyRef.current.rotation.x : 0;
+        let kneelRatio = 0;
         if (prostratePhase >= 0.55 && prostratePhase < 1.35) {
-          const p = THREE.MathUtils.smoothstep((prostratePhase - 0.55) / 0.8, 0, 1);
-          legBend = THREE.MathUtils.lerp(0, 1.48, p);
-          legY = THREE.MathUtils.lerp(-0.25, -0.16, p);
+          kneelRatio = THREE.MathUtils.smoothstep((prostratePhase - 0.55) / 0.8, 0, 1);
         } else if (prostratePhase >= 1.35 && prostratePhase < 2.35) {
-          legBend = 1.48;
-          legY = -0.16;
+          kneelRatio = 1.0;
         } else if (prostratePhase >= 2.35 && prostratePhase < 3.15) {
-          const p = THREE.MathUtils.smoothstep((prostratePhase - 2.35) / 0.8, 0, 1);
-          legBend = THREE.MathUtils.lerp(1.48, 0, p);
-          legY = THREE.MathUtils.lerp(-0.16, -0.25, p);
+          kneelRatio = 1.0 - THREE.MathUtils.smoothstep((prostratePhase - 2.35) / 0.8, 0, 1);
         }
-        leftLegRef.current.position.set(-0.11, legY, 0);
-        rightLegRef.current.position.set(0.11, legY, 0);
-        leftLegRef.current.rotation.set(legBend, 0, 0);
-        rightLegRef.current.rotation.set(legBend, 0, 0);
+
+        // 월드 기준 정강이가 바닥과 거의 평행(약 1.38 rad)이 되어 무릎은 앞바닥에, 발끝은 뒷바닥에 닿도록 설정
+        const worldLegRotX = kneelRatio * 1.38;
+        const localLegRotX = worldLegRotX - bodyTilt;
+        const legY = THREE.MathUtils.lerp(-0.25, -0.04, kneelRatio);
+        const legZ = THREE.MathUtils.lerp(0, -0.18, kneelRatio);
+
+        leftLegRef.current.position.set(-0.11, legY, legZ);
+        rightLegRef.current.position.set(0.11, legY, legZ);
+        leftLegRef.current.rotation.set(localLegRotX, 0, 0);
+        rightLegRef.current.rotation.set(localLegRotX, 0, 0);
       } else if (sharedControls.meditate) {
-        leftLegRef.current.position.set(-0.11, -0.22, 0);
-        rightLegRef.current.position.set(0.11, -0.22, 0);
-        leftLegRef.current.rotation.set(1.2, 0.5, 0.2);
-        rightLegRef.current.rotation.set(1.2, -0.5, -0.2);
+        // 가부좌 / 책상다리(결가부좌): 양 무릎을 바깥쪽으로 벌리고 발목을 안쪽으로 교차하여 바닥에 평평하게 포갬
+        leftLegRef.current.position.set(-0.18, -0.22, 0.10);
+        rightLegRef.current.position.set(0.18, -0.22, 0.14);
+        leftLegRef.current.rotation.set(-1.35, -0.35, -1.25);
+        rightLegRef.current.rotation.set(-1.35, 0.35, 1.25);
       } else if (sharedControls.bow && !isAutoWalking) {
         // 제자리 합장 중일 때: 상반신(bodyRef)이 앞으로 기울어져도 하반신(두 다리와 발)은 제자리에 수직으로 곧게 서 있도록 역보정
         const bowTilt = bodyRef.current ? bodyRef.current.rotation.x : 0.36;
@@ -1165,8 +1150,13 @@ export const Character: React.FC = () => {
           </group>
         </group>
 
-        {/* 10. 왼다리 & 고무신 */}
+        {/* 10. 왼다리 & 무릎 & 고무신 */}
         <group ref={leftLegRef} position={[-0.11, -0.25, 0]}>
+          {/* 무릎 관절 둥근 연결부 */}
+          <mesh position={[0, 0, 0]} castShadow>
+            <sphereGeometry args={[0.068, 12, 12]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.9} />
+          </mesh>
           <mesh position={[0, -0.15, 0]} castShadow>
             <cylinderGeometry args={[0.065, 0.07, 0.30, 12]} />
             <meshStandardMaterial color="#a8a29e" roughness={0.9} />
@@ -1181,8 +1171,13 @@ export const Character: React.FC = () => {
           </mesh>
         </group>
 
-        {/* 11. 오른다리 & 고무신 */}
+        {/* 11. 오른다리 & 무릎 & 고무신 */}
         <group ref={rightLegRef} position={[0.11, -0.25, 0]}>
+          {/* 무릎 관절 둥근 연결부 */}
+          <mesh position={[0, 0, 0]} castShadow>
+            <sphereGeometry args={[0.068, 12, 12]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.9} />
+          </mesh>
           <mesh position={[0, -0.15, 0]} castShadow>
             <cylinderGeometry args={[0.065, 0.07, 0.30, 12]} />
             <meshStandardMaterial color="#a8a29e" roughness={0.9} />

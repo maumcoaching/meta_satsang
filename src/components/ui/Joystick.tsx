@@ -124,7 +124,7 @@ export const Joystick: React.FC = () => {
         />
       </div>
 
-      {/* 2. 우측 하단 행동 버튼들 (합장, 좌선, 점프) */}
+      {/* 2. 우측 하단 행동 버튼들 (합장, 좌선) */}
       <div
         style={{
           position: 'absolute',
@@ -202,43 +202,6 @@ export const Joystick: React.FC = () => {
         >
           <span style={{ fontSize: 18 }}>🧘</span>
           <span>좌선</span>
-        </button>
-
-        {/* 점프 버튼 */}
-        <button
-          onTouchStart={(e) => {
-            e.preventDefault();
-            sharedControls.jump = true;
-          }}
-          onTouchEnd={() => {
-            sharedControls.jump = false;
-          }}
-          onClick={() => {
-            sharedControls.jump = true;
-            setTimeout(() => {
-              sharedControls.jump = false;
-            }, 150);
-          }}
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: '50%',
-            backgroundColor: 'rgba(255, 255, 255, 0.85)',
-            color: '#333333',
-            border: '2px solid rgba(255,255,255,0.6)',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-            backdropFilter: 'blur(8px)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <span style={{ fontSize: 18 }}>⬆️</span>
-          <span>점프</span>
         </button>
       </div>
     </div>

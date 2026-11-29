@@ -252,10 +252,6 @@ export const OverlayUI: React.FC = () => {
         </span>
         <span>|</span>
         <span>
-          ⬆️ <strong>Space</strong> 점프
-        </span>
-        <span>|</span>
-        <span>
           🖱️ <strong>드래그</strong> 시점 회전
         </span>
       </footer>

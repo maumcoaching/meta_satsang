@@ -9,7 +9,7 @@ import {
 } from '../player/usePlayerControls';
 
 export const BRIDGE_Z = 14.5;           // 냇물이 하류(남쪽)로 내려오며 오른쪽(+X)으로 굽이치는 정점 위치
-export const BRIDGE_HALF_WIDTH = 0.65;  // 다리 통행 가능 폭 (총 폭 1.3m의 아담한 다리)
+export const BRIDGE_HALF_WIDTH = 1.30;  // 다리 통행 가능 폭 2배 확장 (기존 0.65 -> 1.30, 총 폭 2.6m의 넉넉한 회향교)
 export const BRIDGE_HALF_LENGTH = 1.85; // 다리 길이 반경 (총 길이 3.7m)
 export const STREAM_BLOCK_HALF_WIDTH = 1.52; // 개울물 진입 차단 반경
 
@@ -162,8 +162,8 @@ export const MountainStream: React.FC = () => {
       const t = (i + 0.5) / rockCount;
       const pt = streamCurve.getPointAt(t);
 
-      // 작은 다리 진입로 및 상류 3m 종이배 띄우기 구역(z: 10.3 ~ 15.8) 주변은 바위를 놓지 않아 편하게 서 있을 수 있게 함
-      if (pt.z >= UPSTREAM_ZONE_Z_MIN - 0.3 && pt.z <= BRIDGE_Z + 1.25) continue;
+      // 작은 다리(회향교) 진입로 및 상류 3m 종이배 띄우기 구역 주변은 바위를 놓지 않아 편하게 서 있을 수 있게 함
+      if (pt.z >= UPSTREAM_ZONE_Z_MIN - 0.3 && pt.z <= BRIDGE_Z + BRIDGE_HALF_WIDTH + 0.6) continue;
 
       const tangent = streamCurve.getTangentAt(t).normalize();
       const normal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
@@ -491,6 +491,29 @@ export const MountainStream: React.FC = () => {
             })}
           </group>
         ))}
+
+        {/* 다리 이름표: '회향교 (回向橋)' 명패 */}
+        <Html position={[0, 1.05, 0]} center distanceFactor={8}>
+          <div
+            style={{
+              backgroundColor: 'rgba(69, 26, 3, 0.88)',
+              backdropFilter: 'blur(4px)',
+              color: '#fef3c7',
+              padding: '4px 12px',
+              borderRadius: 12,
+              border: '1.5px solid #d97706',
+              boxShadow: '0 3px 10px rgba(0, 0, 0, 0.35)',
+              fontSize: 13,
+              fontWeight: 700,
+              fontFamily: "'Noto Serif KR', serif",
+              letterSpacing: 2,
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+            }}
+          >
+            회향교
+          </div>
+        </Html>
       </group>
     </group>
   );

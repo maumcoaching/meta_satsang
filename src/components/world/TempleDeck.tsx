@@ -209,6 +209,24 @@ export const TempleDeck: React.FC = () => {
     return tex;
   }, []);
 
+  // 법당 좌측면 기둥 사이 2칸 크기로 걸리는 '마음의 길' 고화질 텍스처
+  const pathOfMindTexture = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const tex = loader.load('/textures/path_of_mind.jpg');
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 16;
+    return tex;
+  }, []);
+
+  // 법당 가운데(북쪽 불단 뒤) 벽에 걸리는 불단/보리수 배경 고화질 텍스처
+  const altarWallTexture = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const tex = loader.load('/textures/temple_altar_wall.jpg');
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 16;
+    return tex;
+  }, []);
+
   return (
     <group position={[0, 0, 0]}>
       {/* ===================================================================
@@ -268,7 +286,7 @@ export const TempleDeck: React.FC = () => {
       ))}
 
       {/* ===================================================================
-          4. 뒷쪽 벽 (North Wall: z = -6.65, 닫힌 전통 목재 및 창호 벽체)
+          4. 뒷쪽 벽 (North Wall: z = -6.65, 닫힌 전통 목재 및 창호 벽체 + 중앙 불단 배경 사진)
          =================================================================== */}
       <group position={[0, 0.45, -6.6]}>
         {/* 하단 목재 머름벽 */}
@@ -285,12 +303,32 @@ export const TempleDeck: React.FC = () => {
             <boxGeometry args={[0.1, 2.2, 0.05]} />
           </mesh>
         ))}
+
+        {/* 법당 정면 가운데 벽(불단 뒤 중앙 벽면) 대형 불단 사진 액자 */}
+        <group
+          position={[0, 2.18, 0.12]}
+          onClick={(e) => {
+            e.stopPropagation();
+            sound.playSingingBowl();
+          }}
+        >
+          {/* 원목 액자 틀 (가로 4.46m x 세로 2.54m — 중앙 기둥과 불단 폭에 맞춘 크기) */}
+          <mesh castShadow>
+            <boxGeometry args={[4.46, 2.54, 0.08]} />
+            <meshStandardMaterial color="#8c5830" roughness={0.65} />
+          </mesh>
+          {/* 법당 중앙 불단/보리수 사진 면 (조명 왜곡 없이 원본 사진 그대로 선명하게 표시) */}
+          <mesh position={[0, 0, 0.045]}>
+            <planeGeometry args={[4.30, 2.38]} />
+            <meshBasicMaterial map={altarWallTexture} />
+          </mesh>
+        </group>
       </group>
 
       {/* ===================================================================
           5. 좌측 및 우측 벽면 (Side Walls: x = -6.6 및 x = +6.6, 닫힌 벽체)
          =================================================================== */}
-      {/* 좌측 벽 (x = -6.6) */}
+      {/* 좌측 벽 (x = -6.6) & 기둥 사이 2칸을 차지하는 대형 '마음의 길' 액자 */}
       <group position={[-6.6, 0.45, -0.2]}>
         <mesh position={[0, 0.6, 0]} receiveShadow material={wallWoodMaterial}>
           <boxGeometry args={[0.15, 1.2, 12.8]} />
@@ -303,6 +341,27 @@ export const TempleDeck: React.FC = () => {
             <boxGeometry args={[0.05, 2.2, 0.1]} />
           </mesh>
         ))}
+
+        {/* 좌측 벽 중앙 기둥(z=-2.2 ~ +2.2) 사이 2칸 전체를 채우는 대형 '마음의 길' 목조 액자 */}
+        <group
+          position={[0.12, 2.25, 0.2]}
+          rotation={[0, Math.PI / 2, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            sound.playSingingBowl();
+          }}
+        >
+          {/* 원목 액자 틀 (가로 4.0m x 세로 2.46m — 우측 반야심경 액자와 동일한 크기) */}
+          <mesh castShadow>
+            <boxGeometry args={[4.02, 2.48, 0.08]} />
+            <meshStandardMaterial color="#8c5830" roughness={0.65} />
+          </mesh>
+          {/* '마음의 길' 본문 면 (조명 왜곡 없이 원본 사진 그대로 선명하게 표시) */}
+          <mesh position={[0, 0, 0.045]}>
+            <planeGeometry args={[3.86, 2.32]} />
+            <meshBasicMaterial map={pathOfMindTexture} />
+          </mesh>
+        </group>
       </group>
 
       {/* 우측 벽 (x = +6.6) & 기둥 사이 2칸을 차지하는 대형 마하반야바라밀다심경 액자 */}

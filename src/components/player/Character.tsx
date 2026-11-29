@@ -99,10 +99,10 @@ export const Character: React.FC = () => {
   };
 
   // 물리 및 위치 상태
-  const position = useRef(new THREE.Vector3(0, 0.45, 4.5)); // 법당 안쪽 입구 (좌복 30장과 불단을 마주보고 시작)
+  const position = useRef(new THREE.Vector3(0, 0, 34.5)); // 도량 남쪽 들머리 (기존 출발지 z=4.5에서 남쪽으로 30m 떨어진 위치)
   const velocityY = useRef(0);
   const isGrounded = useRef(true);
-  const currentRotation = useRef(0);
+  const currentRotation = useRef(Math.PI); // 북쪽(법당 및 도량 정면)을 바라보고 시작
   const stepTimer = useRef(0);
 
   // 카메라 궤도(오빗) 각도
@@ -568,7 +568,7 @@ export const Character: React.FC = () => {
   });
 
   return (
-    <group ref={group}>
+    <group ref={group} position={[0, 0, 34.5]} rotation={[0, Math.PI, 0]}>
       {/* 좌복 위에 올라섰을 때만 나타나는 '절하기' 버튼 (절하는 동안에는 표시 숨김) */}
       {isOnCushion && !isProstrating && (
         <Html position={[0, 1.52, 0]} center>

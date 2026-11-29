@@ -28,7 +28,7 @@ export const sharedControls: PlayerControlsState = {
   joystickX: 0,
   joystickY: 0,
   playerX: 0,
-  playerZ: 4.5,
+  playerZ: 34.5,
 };
 
 export function usePlayerControls() {

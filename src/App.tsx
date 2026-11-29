@@ -14,7 +14,7 @@ export const App: React.FC = () => {
       {/* 1. 3D WebGL 캔버스 */}
       <Canvas
         shadows
-        camera={{ position: [0, 2.5, 7.5], fov: 50, near: 0.1, far: 150 }}
+        camera={{ position: [0, 2.4, 39.1], fov: 50, near: 0.1, far: 150 }}
         gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
       >
         <Experience />

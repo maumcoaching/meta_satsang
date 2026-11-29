@@ -9,6 +9,8 @@ echo.
 echo * If a GitHub login window or browser tab appears,
 echo   please authorize/sign in to your GitHub account.
 echo.
+git add -A
+git commit -m "feat: move spawn 30m south and mount Path of Mind & center altar wall frames"
 git push -u origin main
 if errorlevel 1 (
     echo.

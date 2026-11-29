@@ -227,6 +227,15 @@ export const TempleDeck: React.FC = () => {
     return tex;
   }, []);
 
+  // 법당 좌측 입구 앞에 세워지는 '사단법인 삿상명상 since 2001' 입간판 고화질 텍스처
+  const satsangSignTexture = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const tex = loader.load('/textures/satsang_sign.jpg');
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 16;
+    return tex;
+  }, []);
+
   return (
     <group position={[0, 0, 0]}>
       {/* ===================================================================
@@ -808,6 +817,48 @@ export const TempleDeck: React.FC = () => {
         <mesh position={[0, 1.35, 0]}>
           <sphereGeometry args={[0.07, 12, 12]} />
           <meshBasicMaterial color="#ffa200" />
+        </mesh>
+      </group>
+
+      {/* ===================================================================
+          12. 법당 좌측 입구 앞 '사단법인 삿상명상' 원목 입간판 (높이 약 1m 규격)
+         =================================================================== */}
+      <group
+        position={[-3.2, 0, 7.8]}
+        onClick={(e) => {
+          e.stopPropagation();
+          sound.playSingingBowl();
+        }}
+      >
+        {/* 하단 화강암 받침석 */}
+        <mesh position={[0, 0.06, 0]} castShadow receiveShadow material={stoneBaseMaterial}>
+          <boxGeometry args={[0.92, 0.12, 0.36]} />
+        </mesh>
+        {/* 좌우 원목 지주 기둥 */}
+        <mesh position={[-0.38, 0.62, 0]} castShadow material={woodPillarMaterial}>
+          <boxGeometry args={[0.07, 1.12, 0.09]} />
+        </mesh>
+        <mesh position={[0.38, 0.62, 0]} castShadow material={woodPillarMaterial}>
+          <boxGeometry args={[0.07, 1.12, 0.09]} />
+        </mesh>
+        {/* 간판 원목 테두리 몸판 (세로 1.04m x 가로 0.72m) */}
+        <mesh position={[0, 0.64, 0]} castShadow>
+          <boxGeometry args={[0.74, 1.04, 0.06]} />
+          <meshStandardMaterial color="#27382b" roughness={0.8} />
+        </mesh>
+        {/* 상단 작은 원목 비가림 처마 캡 */}
+        <mesh position={[0, 1.18, 0]} castShadow material={woodPillarMaterial}>
+          <boxGeometry args={[0.88, 0.05, 0.16]} />
+        </mesh>
+        {/* 전면 '사단법인 삿상명상' 이미지 (세로 1.0m x 가로 0.68m) */}
+        <mesh position={[0, 0.64, 0.032]}>
+          <planeGeometry args={[0.68, 1.0]} />
+          <meshBasicMaterial map={satsangSignTexture} />
+        </mesh>
+        {/* 후면에도 동일하게 보이도록 배치 */}
+        <mesh position={[0, 0.64, -0.032]} rotation={[0, Math.PI, 0]}>
+          <planeGeometry args={[0.68, 1.0]} />
+          <meshBasicMaterial map={satsangSignTexture} />
         </mesh>
       </group>
     </group>

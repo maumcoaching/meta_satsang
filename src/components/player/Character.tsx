@@ -146,9 +146,10 @@ export const Character: React.FC = () => {
   const [isTapdori, setIsTapdori] = useState(false);
 
   const nearMaitreyaRef = useRef(false);
-  const tapdoriActiveRef = useRef(false);
+  const tapdoriStageRef = useRef<'idle' | 'aligning' | 'walking' | 'final_bow'>('idle');
   const tapdoriAngleRef = useRef(0);
   const tapdoriAccumRef = useRef(0);
+  const tapdoriBowTimerRef = useRef(0);
 
   // 절하기 버튼 클릭 시 1배(오체투지 큰절) 시작
   const handleStartProstrate = (e?: React.MouseEvent) => {
@@ -162,7 +163,7 @@ export const Character: React.FC = () => {
     setIsProstrating(true);
   };
 
-  // 반가사유상 '탑돌이' 버튼 클릭 시 시계방향 한 바퀴 자동 순례 시작
+  // 반가사유상 '탑돌이' 버튼 클릭 시: 정면(남쪽, angle = π/2)으로 이동 후 시계방향 한 바퀴 -> 정면 합장 후 종료
   const handleStartTapdori = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     sound.playSingingBowl();
@@ -171,13 +172,13 @@ export const Character: React.FC = () => {
     sharedControls.prostrate = false;
     setIsProstrating(false);
 
-    // 합장 자세로 반가사유상을 시계방향으로 한 바퀴 돎
-    sharedControls.bow = true;
+    sharedControls.bow = false;
     const dx = position.current.x - MAITREYA_CENTER_X;
     const dz = position.current.z - MAITREYA_CENTER_Z;
     tapdoriAngleRef.current = Math.atan2(dz, dx);
     tapdoriAccumRef.current = 0;
-    tapdoriActiveRef.current = true;
+    tapdoriBowTimerRef.current = 0;
+    tapdoriStageRef.current = 'aligning';
     setIsTapdori(true);
   };
 
@@ -253,23 +254,78 @@ export const Character: React.FC = () => {
       sharedControls.prostrate = false;
       setIsProstrating(false);
     }
-    if (inputLength > 0.15 && tapdoriActiveRef.current) {
-      tapdoriActiveRef.current = false;
+    if (inputLength > 0.15 && tapdoriStageRef.current !== 'idle') {
+      tapdoriStageRef.current = 'idle';
       setIsTapdori(false);
       sharedControls.bow = false;
     }
 
-    const isAutoWalking = tapdoriActiveRef.current;
+    const isAutoWalking =
+      tapdoriStageRef.current === 'aligning' || tapdoriStageRef.current === 'walking';
     const isManualMoving =
-      !isAutoWalking &&
+      tapdoriStageRef.current === 'idle' &&
       inputLength > 0.1 &&
       !sharedControls.meditate &&
       !sharedControls.bow &&
       !sharedControls.prostrate;
     const isMoving = isManualMoving || isAutoWalking;
 
-    // 2-A. 반가사유상 '탑돌이' 시계방향 한 바퀴 자동 보행
-    if (isAutoWalking) {
+    // 2-A. 반가사유상 '탑돌이' (정면 시작점 정렬 -> 시계방향 한 바퀴 -> 정면에서 합장 인사 후 종료)
+    if (tapdoriStageRef.current === 'aligning') {
+      // 반가사유상 앞 정면 위치: angle = Math.PI / 2 (x = -24, z = 12 + 2.4 = 14.4)
+      const frontAngle = Math.PI / 2;
+      let angleDiff = frontAngle - tapdoriAngleRef.current;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+
+      const angularSpeed = (TAPDORI_SPEED * 1.25) / TAPDORI_RADIUS;
+      const maxStep = angularSpeed * delta;
+
+      if (
+        Math.abs(angleDiff) <= maxStep &&
+        Math.hypot(
+          position.current.x - MAITREYA_CENTER_X,
+          position.current.z - (MAITREYA_CENTER_Z + TAPDORI_RADIUS)
+        ) < 0.25
+      ) {
+        // 정면 시작 위치 도착 완료 -> 합장하고 시계방향 한 바퀴 탑돌이 시작
+        tapdoriAngleRef.current = frontAngle;
+        position.current.x = MAITREYA_CENTER_X;
+        position.current.z = MAITREYA_CENTER_Z + TAPDORI_RADIUS;
+        tapdoriAccumRef.current = 0;
+        sharedControls.bow = true;
+        tapdoriStageRef.current = 'walking';
+      } else {
+        const dir = angleDiff >= 0 ? 1 : -1;
+        if (Math.abs(angleDiff) > maxStep) {
+          tapdoriAngleRef.current += dir * maxStep;
+        } else {
+          tapdoriAngleRef.current = frontAngle;
+        }
+        const targetX = MAITREYA_CENTER_X + Math.cos(tapdoriAngleRef.current) * TAPDORI_RADIUS;
+        const targetZ = MAITREYA_CENTER_Z + Math.sin(tapdoriAngleRef.current) * TAPDORI_RADIUS;
+
+        const moveDx = targetX - position.current.x;
+        const moveDz = targetZ - position.current.z;
+        position.current.x = THREE.MathUtils.lerp(position.current.x, targetX, Math.min(1, delta * 10));
+        position.current.z = THREE.MathUtils.lerp(position.current.z, targetZ, Math.min(1, delta * 10));
+
+        if (Math.hypot(moveDx, moveDz) > 0.005) {
+          const targetRotation = Math.atan2(moveDx, moveDz);
+          let diff = targetRotation - currentRotation.current;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          currentRotation.current += diff * Math.min(1, delta * 12);
+          group.current.rotation.y = currentRotation.current;
+        }
+
+        stepTimer.current += delta;
+        if (stepTimer.current > 0.36) {
+          sound.playStep();
+          stepTimer.current = 0;
+        }
+      }
+    } else if (tapdoriStageRef.current === 'walking') {
       const angularSpeed = TAPDORI_SPEED / TAPDORI_RADIUS;
       const dTheta = angularSpeed * delta;
       tapdoriAngleRef.current += dTheta;
@@ -278,8 +334,8 @@ export const Character: React.FC = () => {
       const targetX = MAITREYA_CENTER_X + Math.cos(tapdoriAngleRef.current) * TAPDORI_RADIUS;
       const targetZ = MAITREYA_CENTER_Z + Math.sin(tapdoriAngleRef.current) * TAPDORI_RADIUS;
 
-      position.current.x = THREE.MathUtils.lerp(position.current.x, targetX, Math.min(1, delta * 10));
-      position.current.z = THREE.MathUtils.lerp(position.current.z, targetZ, Math.min(1, delta * 10));
+      position.current.x = THREE.MathUtils.lerp(position.current.x, targetX, Math.min(1, delta * 12));
+      position.current.z = THREE.MathUtils.lerp(position.current.z, targetZ, Math.min(1, delta * 12));
 
       // 시계방향 접선 방향 벡터: (-sin(theta), cos(theta))
       const tanX = -Math.sin(tapdoriAngleRef.current);
@@ -297,12 +353,37 @@ export const Character: React.FC = () => {
         stepTimer.current = 0;
       }
 
-      // 시계방향으로 한 바퀴(2π)를 모두 돌면 반가사유상을 바라보며 멈춤
+      // 시계방향으로 한 바퀴(2π)를 모두 돌아 다시 정면(angle = π/2)에 도착하면 반가사유상을 바라보며 마무리 합장 단계로 전환
       if (tapdoriAccumRef.current >= Math.PI * 2) {
-        tapdoriActiveRef.current = false;
-        setIsTapdori(false);
-        sharedControls.bow = false;
+        tapdoriAngleRef.current = Math.PI / 2;
+        position.current.x = MAITREYA_CENTER_X;
+        position.current.z = MAITREYA_CENTER_Z + TAPDORI_RADIUS;
+        tapdoriBowTimerRef.current = 0;
+        sharedControls.bow = true;
+        tapdoriStageRef.current = 'final_bow';
         sound.playSingingBowl();
+      }
+    } else if (tapdoriStageRef.current === 'final_bow') {
+      // 정면 위치에서 북쪽(-Z 방향, 회전값 Math.PI)에 계신 반가사유상을 정면으로 바라보고 공손히 합장 반배
+      position.current.x = THREE.MathUtils.lerp(position.current.x, MAITREYA_CENTER_X, Math.min(1, delta * 10));
+      position.current.z = THREE.MathUtils.lerp(
+        position.current.z,
+        MAITREYA_CENTER_Z + TAPDORI_RADIUS,
+        Math.min(1, delta * 10)
+      );
+
+      let rotDiff = Math.PI - currentRotation.current;
+      while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+      while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+      currentRotation.current += rotDiff * Math.min(1, delta * 12);
+      group.current.rotation.y = currentRotation.current;
+
+      tapdoriBowTimerRef.current += delta;
+      // 약 1.8초간 정면 합장 인사를 올린 후 정자세로 돌아오며 탑돌이 종료
+      if (tapdoriBowTimerRef.current >= 1.8) {
+        sharedControls.bow = false;
+        tapdoriStageRef.current = 'idle';
+        setIsTapdori(false);
       }
     }
 

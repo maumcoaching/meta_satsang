@@ -108,7 +108,7 @@ export const OverlayUI: React.FC = () => {
                 fontFamily: "'Noto Serif KR', serif",
               }}
             >
-              온라인 삿상명상
+              삿상명상
             </h1>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -525,7 +525,7 @@ export const OverlayUI: React.FC = () => {
                 gap: 8,
               }}
             >
-              <span>🪷</span> 온라인 삿상명상 안내
+              <span>🪷</span> 삿상명상 안내
             </h3>
 
             <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.7, display: 'flex', flexDirection: 'column', gap: 12 }}>

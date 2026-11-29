@@ -108,6 +108,13 @@ const CUSHION_COLS = [-4.6, -3.1, -1.6, 1.6, 3.1, 4.6];
 const CUSHION_ROWS = [3.8, 2.0, 0.2, -1.6, -3.4];
 const PROSTRATE_DURATION = 3.65; // 1배(오체투지 큰절) 전체 소요 시간(초)
 
+// 서원동산 반가사유상 좌표 및 탑돌이(우요/시계방향 한 바퀴) 설정
+const MAITREYA_CENTER_X = -24;
+const MAITREYA_CENTER_Z = 12;
+const TAPDORI_TRIGGER_DIST = 3.0; // 반가사유상 3m 이내 접근 시 '탑돌이' 버튼 표시
+const TAPDORI_RADIUS = 2.4;       // 좌대와 옆 다도 선반에 걸리지 않는 시계방향 원형 궤도 반경
+const TAPDORI_SPEED = 2.2;        // 경건하게 걷는 탑돌이 선속도 (m/s)
+
 export const Character: React.FC = () => {
   const group = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
@@ -134,6 +141,15 @@ export const Character: React.FC = () => {
   const activeCushionPosRef = useRef<{ x: number; z: number } | null>(null);
   const prostrateTimerRef = useRef(0);
 
+  // 반가사유상 3m 이내 접근 감지 및 시계방향 '탑돌이' 상태 관리
+  const [isNearMaitreya, setIsNearMaitreya] = useState(false);
+  const [isTapdori, setIsTapdori] = useState(false);
+
+  const nearMaitreyaRef = useRef(false);
+  const tapdoriActiveRef = useRef(false);
+  const tapdoriAngleRef = useRef(0);
+  const tapdoriAccumRef = useRef(0);
+
   // 절하기 버튼 클릭 시 1배(오체투지 큰절) 시작
   const handleStartProstrate = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -144,6 +160,25 @@ export const Character: React.FC = () => {
     sharedControls.prostrate = true;
     prostrateTimerRef.current = 0;
     setIsProstrating(true);
+  };
+
+  // 반가사유상 '탑돌이' 버튼 클릭 시 시계방향 한 바퀴 자동 순례 시작
+  const handleStartTapdori = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    sound.playSingingBowl();
+
+    sharedControls.meditate = false;
+    sharedControls.prostrate = false;
+    setIsProstrating(false);
+
+    // 합장 자세로 반가사유상을 시계방향으로 한 바퀴 돎
+    sharedControls.bow = true;
+    const dx = position.current.x - MAITREYA_CENTER_X;
+    const dz = position.current.z - MAITREYA_CENTER_Z;
+    tapdoriAngleRef.current = Math.atan2(dz, dx);
+    tapdoriAccumRef.current = 0;
+    tapdoriActiveRef.current = true;
+    setIsTapdori(true);
   };
 
   // 물리 및 위치 상태
@@ -213,15 +248,66 @@ export const Character: React.FC = () => {
     }
 
     const inputLength = Math.hypot(moveX, moveZ);
-    // 이동 입력이 들어오면 절하기 동작을 자연스럽게 중단하고 걸어갈 수 있도록 함
+    // 이동 입력이 들어오면 절하기 또는 탑돌이 동작을 자연스럽게 중단하고 걸어갈 수 있도록 함
     if (inputLength > 0.15 && sharedControls.prostrate) {
       sharedControls.prostrate = false;
       setIsProstrating(false);
     }
-    const isMoving = inputLength > 0.1 && !sharedControls.meditate && !sharedControls.bow && !sharedControls.prostrate;
+    if (inputLength > 0.15 && tapdoriActiveRef.current) {
+      tapdoriActiveRef.current = false;
+      setIsTapdori(false);
+      sharedControls.bow = false;
+    }
 
-    // 2. 이동 및 카메라 시점 기준 직관적인 방향 변환
-    if (isMoving) {
+    const isAutoWalking = tapdoriActiveRef.current;
+    const isManualMoving =
+      !isAutoWalking &&
+      inputLength > 0.1 &&
+      !sharedControls.meditate &&
+      !sharedControls.bow &&
+      !sharedControls.prostrate;
+    const isMoving = isManualMoving || isAutoWalking;
+
+    // 2-A. 반가사유상 '탑돌이' 시계방향 한 바퀴 자동 보행
+    if (isAutoWalking) {
+      const angularSpeed = TAPDORI_SPEED / TAPDORI_RADIUS;
+      const dTheta = angularSpeed * delta;
+      tapdoriAngleRef.current += dTheta;
+      tapdoriAccumRef.current += dTheta;
+
+      const targetX = MAITREYA_CENTER_X + Math.cos(tapdoriAngleRef.current) * TAPDORI_RADIUS;
+      const targetZ = MAITREYA_CENTER_Z + Math.sin(tapdoriAngleRef.current) * TAPDORI_RADIUS;
+
+      position.current.x = THREE.MathUtils.lerp(position.current.x, targetX, Math.min(1, delta * 10));
+      position.current.z = THREE.MathUtils.lerp(position.current.z, targetZ, Math.min(1, delta * 10));
+
+      // 시계방향 접선 방향 벡터: (-sin(theta), cos(theta))
+      const tanX = -Math.sin(tapdoriAngleRef.current);
+      const tanZ = Math.cos(tapdoriAngleRef.current);
+      const targetRotation = Math.atan2(tanX, tanZ);
+      let diff = targetRotation - currentRotation.current;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      currentRotation.current += diff * Math.min(1, delta * 12);
+      group.current.rotation.y = currentRotation.current;
+
+      stepTimer.current += delta;
+      if (stepTimer.current > 0.36) {
+        sound.playStep();
+        stepTimer.current = 0;
+      }
+
+      // 시계방향으로 한 바퀴(2π)를 모두 돌면 반가사유상을 바라보며 멈춤
+      if (tapdoriAccumRef.current >= Math.PI * 2) {
+        tapdoriActiveRef.current = false;
+        setIsTapdori(false);
+        sharedControls.bow = false;
+        sound.playSingingBowl();
+      }
+    }
+
+    // 2-B. 수동 이동 및 카메라 시점 기준 직관적인 방향 변환
+    if (isManualMoving) {
       const speed = 4.2;
       const inputForward = -moveZ; // W / 조이스틱 위로 = +1
 
@@ -356,6 +442,17 @@ export const Character: React.FC = () => {
     sharedControls.playerX = position.current.x;
     sharedControls.playerZ = position.current.z;
 
+    // 3-A. 서원동산 반가사유상(-24, 12) 3m 이내 접근 감지
+    const distToMaitreya = Math.hypot(
+      position.current.x - MAITREYA_CENTER_X,
+      position.current.z - MAITREYA_CENTER_Z
+    );
+    const nowNearMaitreya = distToMaitreya <= TAPDORI_TRIGGER_DIST;
+    if (nowNearMaitreya !== nearMaitreyaRef.current) {
+      nearMaitreyaRef.current = nowNearMaitreya;
+      setIsNearMaitreya(nowNearMaitreya);
+    }
+
     // 3-B. 법당 내 30장 좌복 위에 올라섰는지 감지
     let foundCushion: { x: number; z: number } | null = null;
     if (Math.abs(position.current.x) <= 5.5 && position.current.z >= -4.2 && position.current.z <= 4.6) {
@@ -451,6 +548,12 @@ export const Character: React.FC = () => {
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, sitTargetY, delta * 8);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0, delta * 8);
+      } else if (isAutoWalking) {
+        // 탑돌이 중: 경건하게 합장한 채 걸어가는 상체 바운스 및 살짝 숙인 자세
+        const walkBounce = Math.abs(Math.sin(time * 9)) * 0.03;
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y + walkBounce, delta * 12);
+        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.02, delta * 10);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0.10, delta * 10);
       } else if (sharedControls.bow) {
         // 합장 반배: 하반신(다리)은 바닥에 그대로 서 있도록 두고, 허리를 기준으로 상반신만 앞으로 숙임
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y - 0.03, delta * 10);
@@ -594,8 +697,8 @@ export const Character: React.FC = () => {
         rightLegRef.current.position.set(0.11, -0.22, 0);
         leftLegRef.current.rotation.set(1.2, 0.5, 0.2);
         rightLegRef.current.rotation.set(1.2, -0.5, -0.2);
-      } else if (sharedControls.bow) {
-        // 합장 중일 때: 상반신(bodyRef)이 앞으로 기울어져도 하반신(두 다리와 발)은 제자리에 수직으로 곧게 서 있도록 역보정
+      } else if (sharedControls.bow && !isAutoWalking) {
+        // 제자리 합장 중일 때: 상반신(bodyRef)이 앞으로 기울어져도 하반신(두 다리와 발)은 제자리에 수직으로 곧게 서 있도록 역보정
         const bowTilt = bodyRef.current ? bodyRef.current.rotation.x : 0.36;
         const legZOffset = -Math.sin(bowTilt) * 0.22;
         const legYOffset = -0.25 + (1 - Math.cos(bowTilt)) * 0.15;
@@ -682,6 +785,37 @@ export const Character: React.FC = () => {
             >
               <span>🙇</span>
               <span>절하기</span>
+            </button>
+          </div>
+        </Html>
+      )}
+
+      {/* 반가사유상 3m 이내에 접근했을 때 나타나는 '탑돌이' 버튼 (탑돌이 진행 중에는 숨김) */}
+      {isNearMaitreya && !isTapdori && (
+        <Html position={[0, 1.52, 0]} center>
+          <div style={{ pointerEvents: 'auto' }}>
+            <button
+              onClick={handleStartTapdori}
+              style={{
+                padding: '8px 20px',
+                borderRadius: 22,
+                background: 'linear-gradient(135deg, #78350f 0%, #451a03 100%)',
+                color: '#fef3c7',
+                border: '1.5px solid #f59e0b',
+                boxShadow: '0 4px 16px rgba(0,0,0,0.4), 0 0 12px rgba(245, 158, 11, 0.35)',
+                fontSize: 14,
+                fontWeight: 700,
+                fontFamily: "'Noto Serif KR', serif",
+                letterSpacing: 1.2,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+              }}
+            >
+              <span>🙏</span>
+              <span>탑돌이</span>
             </button>
           </div>
         </Html>

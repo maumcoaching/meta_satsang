@@ -92,6 +92,11 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.32, delta * 8);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0, delta * 8);
+      } else if (player.bow && player.isMoving) {
+        const walkBounce = Math.abs(Math.sin(time * 9)) * 0.03;
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y + walkBounce, delta * 12);
+        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.02, delta * 10);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0.10, delta * 10);
       } else if (player.bow) {
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, BASE_BODY_Y - 0.03, delta * 10);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.08, delta * 10);
@@ -230,7 +235,7 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         rightLegRef.current.position.set(0.11, -0.22, 0);
         leftLegRef.current.rotation.set(1.2, 0.5, 0.2);
         rightLegRef.current.rotation.set(1.2, -0.5, -0.2);
-      } else if (player.bow) {
+      } else if (player.bow && !player.isMoving) {
         const bowTilt = bodyRef.current ? bodyRef.current.rotation.x : 0.36;
         const legZOffset = -Math.sin(bowTilt) * 0.22;
         const legYOffset = -0.25 + (1 - Math.cos(bowTilt)) * 0.15;

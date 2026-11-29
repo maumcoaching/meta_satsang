@@ -11,23 +11,16 @@ export const Geumgangjwa: React.FC<Props> = ({
   position = [-24, 0.18, 3.5], // 서원동산 안쪽 (북쪽에 넉넉한 순례 보행로 확보)
   rotation = [0, 0, 0],         // 남쪽(서원동산 중심)을 향해 웅장하게 서도록 배치
 }) => {
-  // 1. 전면: 금강경 전문과 금색 원형 경구가 새겨진 고화질 실물 바위 텍스처
+  // 1. 전면 및 후면: 새로 적용된 금강좌 자연석 바위 고화질 텍스처
   const frontTexture = useMemo(() => {
     const loader = new THREE.TextureLoader();
     const tex = loader.load('/geumgangjwa/geumgang_cutout.png');
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 16;
     return tex;
   }, []);
 
-  // 2. 후면: 화엄경 사구게(대방광불화엄경, 일체유심조, 응관법계성) 황금 서체 텍스처
-  const backTexture = useMemo(() => {
-    const loader = new THREE.TextureLoader();
-    const tex = loader.load('/geumgangjwa/geumgang_back_cutout.png');
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }, []);
-
-  // 3. 단단한 화강암 기단석 재질
+  // 2. 단단한 화강암 기단석 재질
   const graniteMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -38,18 +31,7 @@ export const Geumgangjwa: React.FC<Props> = ({
     []
   );
 
-  // 4. 측면 묵직한 자연 암석 바디 재질 (사진 2의 둥글고 두터운 암벽 질감)
-  const rockBodyMaterial = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#2e353c',
-        roughness: 0.96,
-        metalness: 0.04,
-      }),
-    []
-  );
-
-  // 5. 참배 촛대 기도대 노란색 원목 재질
+  // 3. 참배 촛대 기도대 노란색 원목 재질
   const altarWoodMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -60,9 +42,9 @@ export const Geumgangjwa: React.FC<Props> = ({
     []
   );
 
-  // 규격: 사람 키(1.75m)의 4배 높이 7.0m, 가로 폭 11.2m, 두께 1.5m
+  // 규격: 사람 키(1.75m)의 4배 높이 7.0m, 새 금강좌 자연석 비율(430:306 ≈ 1.405)에 맞춘 가로 폭 9.85m
   const rockHeight = 7.0;
-  const rockWidth = 11.2;
+  const rockWidth = 9.85;
   const rockDepth = 1.5;
   const basePlinthHeight = 0.52;
 
@@ -88,43 +70,15 @@ export const Geumgangjwa: React.FC<Props> = ({
       </mesh>
 
       {/* ========================================================
-          2. 거대한 금강좌 암석 본체 (3D 두께와 측면 암벽 질감)
+          2. 정면: 금강경 전문 및 황금 원형 경구 자연석 바위 (남쪽을 바라봄)
          ======================================================== */}
-      {/* 사진 2의 두텁고 둥근 암석 옆모습 체적 */}
-      <mesh position={[0, basePlinthHeight + rockHeight / 2 - 0.2, 0]} castShadow receiveShadow material={rockBodyMaterial}>
-        <boxGeometry args={[rockWidth * 0.91, rockHeight * 0.88, rockDepth - 0.08]} />
-      </mesh>
-      {/* 좌우 자연스러운 둥근 암벽 어깨 곡면 */}
-      <mesh position={[-rockWidth * 0.43, basePlinthHeight + rockHeight * 0.4, 0]} rotation={[0, 0, 0.15]} castShadow material={rockBodyMaterial}>
-        <cylinderGeometry args={[0.7, 0.9, rockHeight * 0.7, 16]} />
-      </mesh>
-      <mesh position={[rockWidth * 0.43, basePlinthHeight + rockHeight * 0.4, 0]} rotation={[0, 0, -0.15]} castShadow material={rockBodyMaterial}>
-        <cylinderGeometry args={[0.7, 0.9, rockHeight * 0.7, 16]} />
-      </mesh>
-
-      {/* ========================================================
-          3. 정면: 금강경 전문 및 황금 원형 경구 (남쪽을 바라봄)
-         ======================================================== */}
-      <mesh position={[0, basePlinthHeight + rockHeight / 2, rockDepth / 2 + 0.02]}>
+      <mesh position={[0, basePlinthHeight + rockHeight / 2, 0]} castShadow>
         <planeGeometry args={[rockWidth, rockHeight]} />
         <meshBasicMaterial
           map={frontTexture}
           transparent
-          alphaTest={0.08}
-          side={THREE.FrontSide}
-        />
-      </mesh>
-
-      {/* ========================================================
-          4. 후면: 화엄경 사구게(응관법계성 일체유심조) 황금 서체 (북쪽을 바라봄)
-         ======================================================== */}
-      <mesh position={[0, basePlinthHeight + rockHeight / 2, -rockDepth / 2 - 0.02]} rotation={[0, Math.PI, 0]}>
-        <planeGeometry args={[rockWidth, rockHeight]} />
-        <meshBasicMaterial
-          map={backTexture}
-          transparent
-          alphaTest={0.08}
-          side={THREE.FrontSide}
+          alphaTest={0.05}
+          side={THREE.DoubleSide}
         />
       </mesh>
 

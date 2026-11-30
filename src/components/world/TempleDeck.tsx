@@ -236,6 +236,55 @@ export const TempleDeck: React.FC = () => {
     return tex;
   }, []);
 
+  // 법당 중앙 단상(불단) 옆 벽면에 부착하는 '100일간 탐애중죄 금일참회 정진' 흰 바탕 안내문 고해상도 캔버스 텍스처
+  const repentanceNoticeTexture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 1024;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      // 1. 깔끔한 흰색 바탕
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 2. 단정한 안쪽 이중 테두리 선
+      ctx.strokeStyle = '#d6d3d1';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(44, 44, canvas.width - 88, canvas.height - 88);
+      ctx.strokeStyle = '#a8a29e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(58, 58, canvas.width - 116, canvas.height - 116);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // 3. 상단 메인 정진 안내 문구
+      ctx.fillStyle = '#1c1917';
+      ctx.font = "700 86px 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif";
+      ctx.fillText('100일간 탐애중죄', canvas.width / 2, 240);
+      ctx.fillText('금일참회 정진중입니다.', canvas.width / 2, 365);
+
+      // 중앙 구분 장식선
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2 - 220, 495);
+      ctx.lineTo(canvas.width / 2 + 220, 495);
+      ctx.stroke();
+
+      // 4. 하단 진언 권선 문구
+      ctx.fillStyle = '#292524';
+      ctx.font = "600 68px 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif";
+      ctx.fillText('탐내고 집착하는 마음을 비우기 위해', canvas.width / 2, 640);
+      ctx.fillText('잠시 진언을 마음으로 따라해보세요', canvas.width / 2, 760);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 16;
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
   return (
     <group position={[0, 0, 0]}>
       {/* ===================================================================
@@ -330,6 +379,26 @@ export const TempleDeck: React.FC = () => {
           <mesh position={[0, 0, 0.045]}>
             <planeGeometry args={[4.30, 2.38]} />
             <meshBasicMaterial map={altarWallTexture} />
+          </mesh>
+        </group>
+
+        {/* 법당 중앙 단상(불단) 우측 옆 벽면: 반야심경 액자 크기의 '100일간 탐애중죄 금일참회 정진' 흰 바탕 안내문 */}
+        <group
+          position={[4.35, 2.25, 0.12]}
+          onClick={(e) => {
+            e.stopPropagation();
+            sound.playSingingBowl();
+          }}
+        >
+          {/* 원목 액자 틀 (반야심경과 동일한 높이 2.48m 및 기둥 사이 2칸 폭 3.86m) */}
+          <mesh castShadow>
+            <boxGeometry args={[3.86, 2.48, 0.08]} />
+            <meshStandardMaterial color="#8c5830" roughness={0.65} />
+          </mesh>
+          {/* 흰 바탕 정진 안내문 면 */}
+          <mesh position={[0, 0, 0.045]}>
+            <planeGeometry args={[3.70, 2.32]} />
+            <meshBasicMaterial map={repentanceNoticeTexture} />
           </mesh>
         </group>
       </group>

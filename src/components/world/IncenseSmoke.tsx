@@ -71,11 +71,16 @@ export const IncenseSmoke: React.FC = () => {
         attribute float aProgress;
         varying float vAlpha;
         void main() {
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          float dist = max(0.8, -mvPosition.z);
+          // 멀리서 볼 때 1px 라인이 상대적으로 두꺼워 보이지 않도록 거리에 반비례해 투명도 감쇠
+          float distFade = clamp(3.2 / dist, 0.12, 1.0);
+
           // 하단은 선명하고 위로 올라갈수록 물결처럼 부드럽게 사라짐
           float fadeIn = smoothstep(0.0, 0.06, aProgress);
           float fadeOut = 1.0 - smoothstep(0.25, 1.0, aProgress);
-          vAlpha = fadeIn * fadeOut * 0.42;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vAlpha = fadeIn * fadeOut * 0.35 * distFade;
+          gl_Position = projectionMatrix * mvPosition;
         }
       `,
       fragmentShader: `
@@ -91,7 +96,7 @@ export const IncenseSmoke: React.FC = () => {
     return { streamGeometry: geo, streamLineMaterial: mat };
   }, []);
 
-  // 3. 한 줄기를 감싸는 얇고 투명한 물결 윤기 셰이더 (넓게 퍼지는 구름 효과 제거)
+  // 3. 한 줄기를 감싸는 얇고 투명한 물결 윤기 셰이더 (원근 거리에 정확히 비례해 얇아지도록 수정)
   const smokeMaterial = useMemo(() => {
     return new THREE.ShaderMaterial({
       vertexShader: `
@@ -100,10 +105,13 @@ export const IncenseSmoke: React.FC = () => {
         varying float vOpacity;
 
         void main() {
-          vOpacity = aOpacity;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          float pSize = aSize * (220.0 / -mvPosition.z);
-          gl_PointSize = clamp(pSize, 1.0, 32.0);
+          float dist = max(0.8, -mvPosition.z);
+          // 멀리서 볼 때도 실제 월드 두께(~1.5cm)가 그대로 가느다랗게 유지되도록 원근 스케일 적용
+          float pSize = aSize * (10.5 / dist);
+          gl_PointSize = clamp(pSize, 0.5, 13.0);
+          // 원거리에서 서브픽셀 입자가 뭉쳐 두꺼워 보이지 않도록 거리 감쇠 적용
+          vOpacity = aOpacity * clamp(4.0 / dist, 0.15, 1.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -183,8 +191,8 @@ export const IncenseSmoke: React.FC = () => {
         posArr[i * 3 + 1] = currentY;
         posArr[i * 3 + 2] = z;
 
-        // 퍼지지 않고 끝까지 가느다란 한 줄기 두께(5 ~ 13) 유지
-        sizeArr[i] = 5.0 + l * 8.0;
+        // 퍼지지 않고 끝까지 가느다란 한 줄기 월드 두께(0.9 ~ 2.0) 유지
+        sizeArr[i] = 0.9 + l * 1.1;
 
         // 투명도: 과하지 않고 맑고 은은한 한 줄기 흐름
         let alpha = 0;

@@ -38,8 +38,17 @@ export const OverlayUI: React.FC = () => {
   const [currentWisdom, setCurrentWisdom] = useState('');
   const [inStreamZone, setInStreamZone] = useState(false);
   const [showStreamGuide, setShowStreamGuide] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
+    const checkMobile = () => {
+      const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+      const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      setIsMobile(isCoarsePointer || isMobileUA || window.innerWidth < 850);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+
     // 닉네임 연동 및 멀티플레이어 접속자 수 구독
     setNickname(multiplayer.getNickname());
     const unsub = multiplayer.subscribeCount((count) => {
@@ -67,6 +76,7 @@ export const OverlayUI: React.FC = () => {
     sound.startAmbientChimes();
 
     return () => {
+      window.removeEventListener('resize', checkMobile);
       unsub();
       unsubZone();
       if (guideTimer !== null) window.clearTimeout(guideTimer);
@@ -234,43 +244,45 @@ export const OverlayUI: React.FC = () => {
         </div>
       </header>
 
-      {/* 2. 하단 조작 가이드 안내 (데스크톱 전용 힌트) */}
-      <footer
-        style={{
-          position: 'absolute',
-          bottom: 24,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          padding: '8px 20px',
-          backgroundColor: 'rgba(15, 23, 42, 0.6)',
-          backdropFilter: 'blur(10px)',
-          borderRadius: 24,
-          color: '#f8fafc',
-          fontSize: 13,
-          letterSpacing: 0.5,
-          display: 'flex',
-          gap: 16,
-          alignItems: 'center',
-          boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        <span>
-          ⌨️ <strong>WASD</strong> 이동
-        </span>
-        <span>|</span>
-        <span>
-          🧘 <strong>E</strong> 좌선
-        </span>
-        <span>|</span>
-        <span>
-          🙏 <strong>C</strong> 합장
-        </span>
-        <span>|</span>
-        <span>
-          🖱️ <strong>드래그</strong> 시점 회전
-        </span>
-      </footer>
+      {/* 2. 하단 조작 가이드 안내 (컴퓨터 전용 — 휴대폰에서는 표시하지 않음) */}
+      {!isMobile && (
+        <footer
+          style={{
+            position: 'absolute',
+            bottom: 24,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '8px 20px',
+            backgroundColor: 'rgba(15, 23, 42, 0.6)',
+            backdropFilter: 'blur(10px)',
+            borderRadius: 24,
+            color: '#f8fafc',
+            fontSize: 13,
+            letterSpacing: 0.5,
+            display: 'flex',
+            gap: 16,
+            alignItems: 'center',
+            boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <span>
+            ⌨️ <strong>WASD</strong> 이동
+          </span>
+          <span>|</span>
+          <span>
+            🧘 <strong>E</strong> 좌선
+          </span>
+          <span>|</span>
+          <span>
+            🙏 <strong>C</strong> 합장
+          </span>
+          <span>|</span>
+          <span>
+            🖱️ <strong>드래그</strong> 시점 회전
+          </span>
+        </footer>
+      )}
 
       {/* 2-B. 개천 다리 상류 양쪽 3m 구역 진입 시: 설명서는 3초 후 사라지고 '분노' / '두려움' 버튼만 남음 */}
       {inStreamZone && (

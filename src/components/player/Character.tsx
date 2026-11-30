@@ -515,6 +515,8 @@ export const Character: React.FC = () => {
     group.current.position.copy(position.current);
     sharedControls.playerX = position.current.x;
     sharedControls.playerZ = position.current.z;
+    // 법당 내부 염불/진언 배경음 거리 기반 볼륨 실시간 업데이트 (중앙 불단에 가까울수록 커짐)
+    sound.updateTempleChantSpatial(position.current.x, position.current.z);
 
     // 3-A. 서원동산 반가사유상(-24, 12) 3m 이내 접근 감지
     const distToMaitreya = Math.hypot(

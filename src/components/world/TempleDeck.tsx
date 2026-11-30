@@ -16,12 +16,10 @@ export const TempleDeck: React.FC = () => {
   // 헌향(향 피우기) 상태 및 애니메이션 레퍼런스
   const [isNearAltar, setIsNearAltar] = useState(false);
   const [incenseStage, setIncenseStage] = useState<'idle' | 'lighting' | 'burning'>('idle');
-  const [remainingSeconds, setRemainingSeconds] = useState(INCENSE_BURN_DURATION);
 
   const nearAltarRef = useRef(false);
   const incenseStageRef = useRef<'idle' | 'lighting' | 'burning'>('idle');
   const incenseElapsedRef = useRef(0);
-  const lastReportedSecRef = useRef(INCENSE_BURN_DURATION);
 
   const activeStickGroupRef = useRef<THREE.Group>(null);
   const stickMeshRef = useRef<THREE.Mesh>(null);
@@ -43,8 +41,6 @@ export const TempleDeck: React.FC = () => {
     incenseElapsedRef.current = 0;
     incenseStageRef.current = 'lighting';
     setIncenseStage('lighting');
-    lastReportedSecRef.current = INCENSE_BURN_DURATION;
-    setRemainingSeconds(INCENSE_BURN_DURATION);
   };
 
   useFrame((state, delta) => {
@@ -144,12 +140,6 @@ export const TempleDeck: React.FC = () => {
         if (smokeWrapperRef.current) {
           // IncenseSmoke 기본 불씨 높이(y=0.22)를 현재 줄어든 향 끝 위치(0.22 * remainRatio)에 맞춤
           smokeWrapperRef.current.position.set(0, -0.22 * (1.0 - remainRatio), 0);
-        }
-
-        const remSec = Math.max(0, Math.ceil(INCENSE_BURN_DURATION - burnTime));
-        if (remSec !== lastReportedSecRef.current) {
-          lastReportedSecRef.current = remSec;
-          setRemainingSeconds(remSec);
         }
       }
     }
@@ -677,92 +667,33 @@ export const TempleDeck: React.FC = () => {
           )}
         </group>
 
-        {/* 불단 가까이에 다가왔을 때 나타나는 '헌향' 인터랙션 버튼 */}
-        {isNearAltar && (
+        {/* 불단 가까이에 다가왔을 때 나타나는 '헌향' 인터랙션 버튼 (진행 중 상태 자막 표시 없음) */}
+        {isNearAltar && incenseStage === 'idle' && (
           <Html position={[0, 1.62, 0.35]} center>
             <div style={{ pointerEvents: 'auto' }}>
-              {incenseStage === 'idle' && (
-                <button
-                  onClick={handleOfferIncense}
-                  style={{
-                    padding: '9px 22px',
-                    borderRadius: 24,
-                    background: 'linear-gradient(135deg, #78350f 0%, #451a03 100%)',
-                    color: '#fef3c7',
-                    border: '1.5px solid #f59e0b',
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.4), 0 0 12px rgba(245, 158, 11, 0.35)',
-                    fontSize: 15,
-                    fontWeight: 700,
-                    fontFamily: "'Noto Serif KR', serif",
-                    letterSpacing: 1.5,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <span>🕯️</span>
-                  <span>헌향</span>
-                </button>
-              )}
-
-              {incenseStage === 'lighting' && (
-                <div
-                  style={{
-                    padding: '7px 16px',
-                    borderRadius: 20,
-                    backgroundColor: 'rgba(28, 25, 23, 0.85)',
-                    color: '#fde68a',
-                    border: '1px solid rgba(245, 158, 11, 0.5)',
-                    fontSize: 13,
-                    fontWeight: 600,
-                    whiteSpace: 'nowrap',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
-                  }}
-                >
-                  🔥 촛불에 향을 사르어 올리는 중...
-                </div>
-              )}
-
-              {incenseStage === 'burning' && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '6px 14px',
-                    borderRadius: 20,
-                    backgroundColor: 'rgba(28, 25, 23, 0.78)',
-                    backdropFilter: 'blur(4px)',
-                    color: '#fef3c7',
-                    border: '1px solid rgba(245, 158, 11, 0.4)',
-                    fontSize: 12,
-                    whiteSpace: 'nowrap',
-                    boxShadow: '0 2px 10px rgba(0,0,0,0.3)',
-                  }}
-                >
-                  <span>
-                    🕯️ 향이 타오르는 중 ({Math.floor(remainingSeconds / 60)}:
-                    {String(remainingSeconds % 60).padStart(2, '0')})
-                  </span>
-                  <button
-                    onClick={handleOfferIncense}
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 12,
-                      backgroundColor: '#78350f',
-                      color: '#fde68a',
-                      border: '1px solid #d97706',
-                      fontSize: 11,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    다시 헌향
-                  </button>
-                </div>
-              )}
+              <button
+                onClick={handleOfferIncense}
+                style={{
+                  padding: '9px 22px',
+                  borderRadius: 24,
+                  background: 'linear-gradient(135deg, #78350f 0%, #451a03 100%)',
+                  color: '#fef3c7',
+                  border: '1.5px solid #f59e0b',
+                  boxShadow: '0 4px 16px rgba(0,0,0,0.4), 0 0 12px rgba(245, 158, 11, 0.35)',
+                  fontSize: 15,
+                  fontWeight: 700,
+                  fontFamily: "'Noto Serif KR', serif",
+                  letterSpacing: 1.5,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <span>🕯️</span>
+                <span>헌향</span>
+              </button>
             </div>
           </Html>
         )}

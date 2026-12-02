@@ -252,6 +252,16 @@ export const Character: React.FC = () => {
 
   const handleStandUpChair = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    const seat = activeSeatRef.current;
+    if (seat) {
+      // 일어날 때 나무 둥치와 겹치지 않도록 둥치 앞쪽(모닥불 방향) 바닥으로 한 걸음 내려섬
+      position.current.x = seat.x + Math.sin(seat.facingRot) * 0.82;
+      position.current.z = seat.z + Math.cos(seat.facingRot) * 0.82;
+      if (group.current) {
+        group.current.position.x = position.current.x;
+        group.current.position.z = position.current.z;
+      }
+    }
     sharedControls.sit = false;
     activeSeatRef.current = null;
     watchCampfireTimerRef.current = 0;
@@ -425,8 +435,15 @@ export const Character: React.FC = () => {
       setIsProstrating(false);
     }
     if (inputLength > 0.15 && sharedControls.sit) {
+      const seat = activeSeatRef.current;
+      if (seat) {
+        // 이동 입력으로 일어날 때도 나무 둥치와 겹치지 않도록 둥치 앞쪽 바닥으로 내려선 뒤 이동 시작
+        position.current.x = seat.x + Math.sin(seat.facingRot) * 0.82;
+        position.current.z = seat.z + Math.cos(seat.facingRot) * 0.82;
+      }
       sharedControls.sit = false;
       activeSeatRef.current = null;
+      watchCampfireTimerRef.current = 0;
       setIsSitting(false);
     }
     if (inputLength > 0.15 && tapdoriStageRef.current !== 'idle') {
@@ -763,8 +780,11 @@ export const Character: React.FC = () => {
         pushOutOfCircle(position.current, tree.x, tree.z, tree.r);
       }
 
-      // [H] 회향교 너머 모닥불 화덕 충돌 처리 (화덕 안에 들어가지 않도록 차단)
+      // [H] 회향교 너머 모닥불 화덕 및 주변 큰 나무 둥치 의자 6개 충돌 처리 (절대 통과/겹침 불가)
       pushOutOfCircle(position.current, CAMPFIRE_CENTER_X, CAMPFIRE_CENTER_Z, CAMPFIRE_COLLISION_RADIUS);
+      for (const seat of CAMPFIRE_SEATS) {
+        pushOutOfCircle(position.current, seat.x, seat.z, 0.76);
+      }
 
       // 캐릭터가 이동하는 방향을 바라보도록 부드럽게 회전
       const targetRotation = Math.atan2(dirX, dirZ);
@@ -802,9 +822,9 @@ export const Character: React.FC = () => {
       setIsNearMaitreya(nowNearMaitreya);
     }
 
-    // 3-A1. 회향교 너머 모닥불 주변 의자 6개 근접 감지 및 착석 시 위치·방향 정렬
+    // 3-A1. 회향교 너머 모닥불 주변 나무 둥치 의자 6개 근접 감지 및 착석 시 위치·방향 정렬
     let closestSeat: CampfireSeat | null = null;
-    let closestSeatDist = 1.15;
+    let closestSeatDist = 1.38;
     for (const seat of CAMPFIRE_SEATS) {
       const d = Math.hypot(position.current.x - seat.x, position.current.z - seat.z);
       if (d <= closestSeatDist) {
@@ -820,9 +840,9 @@ export const Character: React.FC = () => {
 
     if (sharedControls.sit && activeSeatRef.current) {
       const seat = activeSeatRef.current;
-      // 의자 좌판 중앙(모닥불 쪽으로 살짝 앞쪽)에 자연스럽게 착석
-      const sitX = seat.x + Math.sin(seat.facingRot) * 0.04;
-      const sitZ = seat.z + Math.cos(seat.facingRot) * 0.04;
+      // 다리가 나무 둥치 앞면 바깥으로 자연스럽게 내려오도록 둥치 윗면 앞쪽에 걸터앉음
+      const sitX = seat.x + Math.sin(seat.facingRot) * 0.12;
+      const sitZ = seat.z + Math.cos(seat.facingRot) * 0.12;
       position.current.x = THREE.MathUtils.lerp(position.current.x, sitX, Math.min(1, delta * 10));
       position.current.z = THREE.MathUtils.lerp(position.current.z, sitZ, Math.min(1, delta * 10));
       group.current.position.x = position.current.x;
@@ -974,11 +994,11 @@ export const Character: React.FC = () => {
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, targetZ, delta * 14);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetRotX, delta * 14);
       } else if (sharedControls.sit) {
-        // 모닥불 의자에 편안히 앉은 자세 (좌판 방석 높이에 맞춰 안착)
+        // 큰 나무 둥치 윗면(y≈0.45) 위에 승복 하단이 겹치지 않게 포근히 걸터앉은 자세
         const breathe = Math.sin(time * 2.2) * 0.008;
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.70 + breathe, delta * 10);
-        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.01, delta * 10);
-        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.04, delta * 10);
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.73 + breathe, delta * 10);
+        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.02, delta * 10);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.02, delta * 10);
       } else if (sharedControls.meditate) {
         const sitTargetY = 0.34;
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, sitTargetY, delta * 8);
@@ -1142,11 +1162,11 @@ export const Character: React.FC = () => {
         leftLegRef.current.rotation.set(localLegRotX, 0, 0);
         rightLegRef.current.rotation.set(localLegRotX, 0, 0);
       } else if (sharedControls.sit) {
-        // 의자 앞쪽으로 두 다리를 편안히 내리고 앉은 자세
-        leftLegRef.current.position.set(-0.12, -0.23, 0.14);
-        rightLegRef.current.position.set(0.12, -0.23, 0.14);
-        leftLegRef.current.rotation.set(-0.68, 0, 0);
-        rightLegRef.current.rotation.set(-0.68, 0, 0);
+        // 나무 둥치 앞면 바깥쪽으로 두 다리가 겹치지 않고 가지런히 내려온 앉은 자세
+        leftLegRef.current.position.set(-0.12, -0.23, 0.24);
+        rightLegRef.current.position.set(0.12, -0.23, 0.24);
+        leftLegRef.current.rotation.set(-0.48, 0, 0);
+        rightLegRef.current.rotation.set(-0.48, 0, 0);
       } else if (sharedControls.meditate) {
         // 가부좌 / 책상다리(결가부좌): 양 무릎을 바깥쪽으로 벌리고 발목을 안쪽으로 교차하여 바닥에 평평하게 포갬
         leftLegRef.current.position.set(-0.18, -0.22, 0.10);

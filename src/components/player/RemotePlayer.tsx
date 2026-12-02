@@ -90,9 +90,9 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetRotX, delta * 14);
       } else if (player.sit) {
         const breathe = Math.sin(time * 2.2) * 0.008;
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.70 + breathe, delta * 10);
-        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.01, delta * 10);
-        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.04, delta * 10);
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.73 + breathe, delta * 10);
+        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.02, delta * 10);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.02, delta * 10);
       } else if (player.meditate) {
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.34, delta * 8);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
@@ -246,10 +246,10 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         leftLegRef.current.rotation.set(localLegRotX, 0, 0);
         rightLegRef.current.rotation.set(localLegRotX, 0, 0);
       } else if (player.sit) {
-        leftLegRef.current.position.set(-0.12, -0.23, 0.14);
-        rightLegRef.current.position.set(0.12, -0.23, 0.14);
-        leftLegRef.current.rotation.set(-0.68, 0, 0);
-        rightLegRef.current.rotation.set(-0.68, 0, 0);
+        leftLegRef.current.position.set(-0.12, -0.23, 0.24);
+        rightLegRef.current.position.set(0.12, -0.23, 0.24);
+        leftLegRef.current.rotation.set(-0.48, 0, 0);
+        rightLegRef.current.rotation.set(-0.48, 0, 0);
       } else if (player.meditate) {
         leftLegRef.current.position.set(-0.18, -0.22, 0.10);
         rightLegRef.current.position.set(0.18, -0.22, 0.14);

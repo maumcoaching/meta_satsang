@@ -258,7 +258,7 @@ export const Character: React.FC = () => {
     setIsSitting(false);
   };
 
-  const handleBurnIrritation = (e?: React.MouseEvent) => {
+  const handleBurnEmotionTissue = (label: '짜증' | '자책', e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const seat = activeSeatRef.current;
     const rot = seat ? seat.facingRot : currentRotation.current;
@@ -269,7 +269,7 @@ export const Character: React.FC = () => {
     sound.playStep();
     watchCampfireTimerRef.current = 5.5;
     triggerBurnTissue({
-      label: '짜증',
+      label,
       originX: chestX,
       originY: chestY,
       originZ: chestZ,
@@ -1313,9 +1313,9 @@ export const Character: React.FC = () => {
         <Html position={[0, 1.68, 0]} center>
           <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
-              onClick={handleBurnIrritation}
+              onClick={(e) => handleBurnEmotionTissue('짜증', e)}
               style={{
-                padding: '8px 18px',
+                padding: '8px 16px',
                 borderRadius: 22,
                 background: 'linear-gradient(135deg, #b91c1c 0%, #7c2d12 100%)',
                 color: '#fef3c7',
@@ -1329,11 +1329,34 @@ export const Character: React.FC = () => {
                 whiteSpace: 'nowrap',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
+                gap: 5,
               }}
             >
               <span>🔥</span>
               <span>짜증</span>
+            </button>
+            <button
+              onClick={(e) => handleBurnEmotionTissue('자책', e)}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 22,
+                background: 'linear-gradient(135deg, #4338ca 0%, #312e81 100%)',
+                color: '#fef3c7',
+                border: '1.5px solid #a5b4fc',
+                boxShadow: '0 4px 16px rgba(67, 56, 202, 0.42), 0 0 12px rgba(165, 180, 252, 0.32)',
+                fontSize: 14,
+                fontWeight: 700,
+                fontFamily: "'Noto Serif KR', serif",
+                letterSpacing: 1.5,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              <span>🔥</span>
+              <span>자책</span>
             </button>
             <button
               onClick={handleStandUpChair}

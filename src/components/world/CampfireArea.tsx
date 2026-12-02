@@ -173,54 +173,70 @@ export const CampfireArea: React.FC = () => {
     return tex;
   }, []);
 
-  // 0-C. '짜증' 글씨가 선명하게 적힌 부드러운 흰 티슈 텍스처
-  const irritationTissueTexture = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 420;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      // 부드러운 흰색/미색 티슈 바탕
-      const bg = ctx.createRadialGradient(256, 210, 20, 256, 210, 320);
-      bg.addColorStop(0, '#fffefb');
-      bg.addColorStop(0.75, '#f6f2e8');
-      bg.addColorStop(1, '#eae3d5');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 512, 420);
+  // 0-C. '짜증' / '자책' 등 감정 글씨가 선명하게 적힌 부드러운 흰 티슈 텍스처 생성 및 캐시
+  const tissueTextureCache = useMemo(() => {
+    const buildTex = (label: string) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 420;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        // 부드러운 흰색/미색 티슈 바탕
+        const bg = ctx.createRadialGradient(256, 210, 20, 256, 210, 320);
+        bg.addColorStop(0, '#fffefb');
+        bg.addColorStop(0.75, '#f6f2e8');
+        bg.addColorStop(1, '#eae3d5');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 512, 420);
 
-      // 미세한 티슈 엠보싱 / 섬유 주름선
-      ctx.strokeStyle = 'rgba(180, 170, 155, 0.18)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 16; i++) {
-        ctx.beginPath();
-        ctx.moveTo(0, i * 28 + 10);
-        ctx.bezierCurveTo(170, i * 28 + 20, 340, i * 28, 512, i * 28 + 12);
-        ctx.stroke();
+        // 미세한 티슈 엠보싱 / 섬유 주름선
+        ctx.strokeStyle = 'rgba(180, 170, 155, 0.18)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 16; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, i * 28 + 10);
+          ctx.bezierCurveTo(170, i * 28 + 20, 340, i * 28, 512, i * 28 + 12);
+          ctx.stroke();
+        }
+
+        // 은은한 테두리
+        ctx.strokeStyle = 'rgba(168, 162, 158, 0.35)';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(14, 14, 484, 392);
+
+        // 정중앙에 붓글씨/손글씨 느낌의 또렷한 감정 글씨 ('짜증' / '자책')
+        ctx.fillStyle = '#1c1917';
+        ctx.font = "700 132px 'Noto Serif KR', 'Malgun Gothic', serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 256, 218);
       }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    };
 
-      // 은은한 테두리
-      ctx.strokeStyle = 'rgba(168, 162, 158, 0.35)';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(14, 14, 484, 392);
-
-      // 정중앙에 붓글씨/손글씨 느낌의 또렷한 '짜증' 글씨
-      ctx.fillStyle = '#1c1917';
-      ctx.font = "700 132px 'Noto Serif KR', 'Malgun Gothic', serif";
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('짜증', 256, 218);
-    }
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    return tex;
+    const map = new Map<string, THREE.CanvasTexture>();
+    map.set('짜증', buildTex('짜증'));
+    map.set('자책', buildTex('자책'));
+    return {
+      get: (label: string) => {
+        let tex = map.get(label);
+        if (!tex) {
+          tex = buildTex(label);
+          map.set(label, tex);
+        }
+        return tex;
+      },
+    };
   }, []);
 
   // 티슈가 불에 타들어가는 커스텀 버닝 디졸브 셰이더 팩토리
-  const createTissueBurnMaterial = () => {
+  const createTissueBurnMaterial = (label: string) => {
     return new THREE.ShaderMaterial({
       uniforms: {
-        uMap: { value: irritationTissueTexture },
+        uMap: { value: tissueTextureCache.get(label) },
         uTime: { value: 0 },
         uBurn: { value: 0 },
         uOpacity: { value: 1 },
@@ -795,11 +811,11 @@ export const CampfireArea: React.FC = () => {
         </mesh>
       ))}
 
-      {/* 0-B. 가슴에서 나와 '짜증'을 보여주고 모닥불 안으로 들어가 타 사라지는 3D 티슈 */}
+      {/* 0-B. 가슴에서 나와 '짜증'/'자책'을 보여주고 모닥불 안으로 들어가 타 사라지는 3D 티슈 */}
       {tissues.map((item) => {
         let mat = tissueMatRefs.current.get(item.id);
         if (!mat) {
-          mat = createTissueBurnMaterial();
+          mat = createTissueBurnMaterial(item.label);
           tissueMatRefs.current.set(item.id, mat);
         }
         return (

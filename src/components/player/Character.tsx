@@ -7,6 +7,7 @@ import {
   subscribePaperBoat,
   subscribeTourCommand,
   setTourStatus,
+  triggerBurnTissue,
 } from './usePlayerControls';
 import { sound } from '../audio/SoundEffects';
 import { multiplayer } from '../multiplayer/MultiplayerService';
@@ -216,6 +217,7 @@ export const Character: React.FC = () => {
   const [isSitting, setIsSitting] = useState(false);
   const nearbySeatIdRef = useRef<number | null>(null);
   const activeSeatRef = useRef<CampfireSeat | null>(null);
+  const watchCampfireTimerRef = useRef(0);
 
   const onCushionRef = useRef(false);
   const activeCushionPosRef = useRef<{ x: number; z: number } | null>(null);
@@ -231,7 +233,7 @@ export const Character: React.FC = () => {
   const tapdoriAccumRef = useRef(0);
   const tapdoriBowTimerRef = useRef(0);
 
-  // 모닥불 의자 앉기 / 일어나기 핸들러
+  // 모닥불 의자 앉기 / 일어나기 / '짜증' 티슈 태우기 핸들러
   const handleSitOnChair = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     if (!nearbySeat) return;
@@ -244,6 +246,7 @@ export const Character: React.FC = () => {
 
     sharedControls.sit = true;
     activeSeatRef.current = nearbySeat;
+    watchCampfireTimerRef.current = 1.6;
     setIsSitting(true);
   };
 
@@ -251,7 +254,27 @@ export const Character: React.FC = () => {
     if (e) e.stopPropagation();
     sharedControls.sit = false;
     activeSeatRef.current = null;
+    watchCampfireTimerRef.current = 0;
     setIsSitting(false);
+  };
+
+  const handleBurnIrritation = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const seat = activeSeatRef.current;
+    const rot = seat ? seat.facingRot : currentRotation.current;
+    const chestX = position.current.x + Math.sin(rot) * 0.22;
+    const chestY = 0.86;
+    const chestZ = position.current.z + Math.cos(rot) * 0.22;
+
+    sound.playStep();
+    watchCampfireTimerRef.current = 5.5;
+    triggerBurnTissue({
+      label: '짜증',
+      originX: chestX,
+      originY: chestY,
+      originZ: chestZ,
+      facingRot: rot,
+    });
   };
 
   // 절하기 버튼 클릭 시 1배(오체투지 큰절) 시작
@@ -810,6 +833,19 @@ export const Character: React.FC = () => {
       while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
       currentRotation.current += rotDiff * Math.min(1, delta * 10);
       group.current.rotation.y = currentRotation.current;
+
+      // 의자에 앉거나 '짜증' 티슈를 태울 때 카메라가 모닥불 정면(등 뒤 시점)을 자연스럽게 바라보도록 정렬
+      if (isDragging.current) {
+        watchCampfireTimerRef.current = 0;
+      } else if (watchCampfireTimerRef.current > 0) {
+        watchCampfireTimerRef.current -= delta;
+        const targetCamX = seat.facingRot + Math.PI;
+        let camDiff = targetCamX - camAngleX.current;
+        while (camDiff < -Math.PI) camDiff += Math.PI * 2;
+        while (camDiff > Math.PI) camDiff -= Math.PI * 2;
+        camAngleX.current += camDiff * Math.min(1, delta * 3.8);
+        camAngleY.current = THREE.MathUtils.lerp(camAngleY.current, 0.24, Math.min(1, delta * 3.5));
+      }
     }
 
     // 3-A2. 개천 상류 종이배 구역 진입 시 또는 종이배 띄우기 시 캐릭터와 카메라가 종이배가 흘러가는 냇물(하류)을 저절로 바라보도록 각도 조절
@@ -1274,17 +1310,40 @@ export const Character: React.FC = () => {
       )}
 
       {isSitting && (
-        <Html position={[0, 1.64, 0]} center>
-          <div style={{ pointerEvents: 'auto' }}>
+        <Html position={[0, 1.68, 0]} center>
+          <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              onClick={handleBurnIrritation}
+              style={{
+                padding: '8px 18px',
+                borderRadius: 22,
+                background: 'linear-gradient(135deg, #b91c1c 0%, #7c2d12 100%)',
+                color: '#fef3c7',
+                border: '1.5px solid #f59e0b',
+                boxShadow: '0 4px 16px rgba(185, 28, 28, 0.42), 0 0 12px rgba(245, 158, 11, 0.35)',
+                fontSize: 14,
+                fontWeight: 700,
+                fontFamily: "'Noto Serif KR', serif",
+                letterSpacing: 1.5,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <span>🔥</span>
+              <span>짜증</span>
+            </button>
             <button
               onClick={handleStandUpChair}
               style={{
-                padding: '6px 15px',
+                padding: '7px 14px',
                 borderRadius: 20,
                 backgroundColor: 'rgba(28, 25, 23, 0.78)',
                 backdropFilter: 'blur(4px)',
-                color: '#fef3c7',
-                border: '1px solid rgba(245, 158, 11, 0.55)',
+                color: '#e7e5e4',
+                border: '1px solid rgba(255, 255, 255, 0.3)',
                 boxShadow: '0 3px 10px rgba(0,0,0,0.3)',
                 fontSize: 12,
                 fontWeight: 600,

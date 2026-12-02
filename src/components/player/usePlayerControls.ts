@@ -114,6 +114,28 @@ export function subscribePaperBoat(cb: BoatLaunchListener) {
   };
 }
 
+export interface BurnTissuePayload {
+  label: string;
+  originX: number;
+  originY: number;
+  originZ: number;
+  facingRot: number;
+}
+
+type BurnTissueListener = (payload: BurnTissuePayload) => void;
+const burnTissueListeners = new Set<BurnTissueListener>();
+
+export function triggerBurnTissue(payload: BurnTissuePayload) {
+  for (const cb of burnTissueListeners) cb(payload);
+}
+
+export function subscribeBurnTissue(cb: BurnTissueListener) {
+  burnTissueListeners.add(cb);
+  return () => {
+    burnTissueListeners.delete(cb);
+  };
+}
+
 export function usePlayerControls() {
   const controls = useRef(sharedControls);
 

@@ -14,6 +14,8 @@ export interface PlayerControlsState {
   playerX: number;
   playerZ: number;
   inStreamZone: boolean;
+  started: boolean;
+  tourActive: boolean;
 }
 
 // 싱글톤 상태로 모바일 조이스틱과 키보드 입력을 공유
@@ -31,7 +33,52 @@ export const sharedControls: PlayerControlsState = {
   playerX: 0,
   playerZ: 34.5,
   inStreamZone: false,
+  started: false,
+  tourActive: false,
 };
+
+export interface TourStatus {
+  active: boolean;
+  label: string;
+}
+
+let currentTourStatus: TourStatus = { active: false, label: '' };
+const tourStatusListeners = new Set<(status: TourStatus) => void>();
+const tourCommandListeners = new Set<(cmd: 'start' | 'stop') => void>();
+
+export function setTourStatus(active: boolean, label: string) {
+  sharedControls.tourActive = active;
+  if (currentTourStatus.active !== active || currentTourStatus.label !== label) {
+    currentTourStatus = { active, label };
+    for (const cb of tourStatusListeners) cb(currentTourStatus);
+  }
+}
+
+export function subscribeTourStatus(cb: (status: TourStatus) => void) {
+  tourStatusListeners.add(cb);
+  cb(currentTourStatus);
+  return () => {
+    tourStatusListeners.delete(cb);
+  };
+}
+
+export function startAutoTour() {
+  sharedControls.started = true;
+  sharedControls.tourActive = true;
+  for (const cb of tourCommandListeners) cb('start');
+}
+
+export function stopAutoTour() {
+  sharedControls.tourActive = false;
+  for (const cb of tourCommandListeners) cb('stop');
+}
+
+export function subscribeTourCommand(cb: (cmd: 'start' | 'stop') => void) {
+  tourCommandListeners.add(cb);
+  return () => {
+    tourCommandListeners.delete(cb);
+  };
+}
 
 type StreamZoneListener = (inZone: boolean) => void;
 const streamZoneListeners = new Set<StreamZoneListener>();
@@ -70,7 +117,8 @@ export function usePlayerControls() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 텍스트 입력 중일 때는 조작 무시
+      // 시작 화면이거나 텍스트 입력 중일 때는 조작 무시
+      if (!sharedControls.started) return;
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
 
       switch (e.code) {

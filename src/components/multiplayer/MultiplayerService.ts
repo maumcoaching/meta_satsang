@@ -56,6 +56,7 @@ class MultiplayerManager {
   private remotePlayers = new Map<string, RemotePlayer>();
   private listeners = new Set<(players: RemotePlayer[]) => void>();
   private countListeners = new Set<(count: number) => void>();
+  private nicknameListeners = new Set<(nickname: string) => void>();
   private localNickname: string = '';
   private lastBroadcast = 0;
   private isInitialized = false;
@@ -66,6 +67,29 @@ class MultiplayerManager {
 
   public getNickname(): string {
     return this.localNickname;
+  }
+
+  public setNickname(newName: string): string {
+    const trimmed = newName.trim().slice(0, 16);
+    if (!trimmed) return this.localNickname;
+    this.localNickname = trimmed;
+    try {
+      localStorage.setItem('sansa_nickname', trimmed);
+    } catch {
+      // ignore storage errors
+    }
+    for (const listener of this.nicknameListeners) {
+      listener(trimmed);
+    }
+    return trimmed;
+  }
+
+  public subscribeNickname(cb: (nickname: string) => void) {
+    this.nicknameListeners.add(cb);
+    cb(this.localNickname);
+    return () => {
+      this.nicknameListeners.delete(cb);
+    };
   }
 
   public init() {

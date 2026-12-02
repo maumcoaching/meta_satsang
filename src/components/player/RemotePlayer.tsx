@@ -275,22 +275,22 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
 
   return (
     <group ref={group}>
-      {/* 머리 위 닉네임 명찰 배지 (모바일 최적화: distanceFactor 3.5로 실제 화면 너비 25% 구현) */}
-      <Html position={[0, 1.18, 0]} center distanceFactor={3.5}>
+      {/* 머리 위 호칭 명찰 배지 (기존 대비 2배 확대: distanceFactor 5.0, fontSize 14) */}
+      <Html position={[0, 1.26, 0]} center distanceFactor={5.0}>
         <div
           style={{
-            backgroundColor: 'rgba(15, 23, 42, 0.68)',
-            backdropFilter: 'blur(3px)',
+            backgroundColor: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(4px)',
             color: '#f8fafc',
-            padding: '2px 6px',
-            borderRadius: 6,
-            fontSize: 10,
-            fontWeight: 500,
+            padding: '4px 10px',
+            borderRadius: 9,
+            fontSize: 14,
+            fontWeight: 600,
             whiteSpace: 'nowrap',
             pointerEvents: 'none',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-            lineHeight: 1.2,
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            boxShadow: '0 2px 6px rgba(0,0,0,0.28)',
+            lineHeight: 1.25,
           }}
         >
           {player.nickname}

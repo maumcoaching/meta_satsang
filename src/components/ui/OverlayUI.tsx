@@ -5,20 +5,11 @@ import { multiplayer } from '../multiplayer/MultiplayerService';
 import {
   subscribeStreamZone,
   triggerPaperBoat,
+  startAutoTour,
+  stopAutoTour,
+  subscribeTourStatus,
+  TourStatus,
 } from '../player/usePlayerControls';
-
-const SERENE_NAMES = [
-  '고요한 구름',
-  '맑은 바람',
-  '다정한 솔잎',
-  '달빛 연못',
-  '새벽 이슬',
-  '차분한 바위',
-  '따뜻한 햇살',
-  '은은한 녹차',
-  '푸른 이끼',
-  '평온한 대숲',
-];
 
 const ZEN_MESSAGES = [
   '지나간 일에 얽매이지 말고, 오지 않은 일에 불안해하지 마라. 지금 이 순간 여기에 머물라.',
@@ -29,8 +20,16 @@ const ZEN_MESSAGES = [
   '흔들리는 것은 바람이 아니라, 그 바람을 바라보는 내 마음일 뿐입니다.',
 ];
 
-export const OverlayUI: React.FC = () => {
-  const [nickname, setNickname] = useState('');
+interface OverlayUIProps {
+  hasStarted: boolean;
+  onStart: () => void;
+}
+
+export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => {
+  const [nickname, setNickname] = useState(() => multiplayer.getNickname());
+  const [showNicknameModal, setShowNicknameModal] = useState(false);
+  const [nicknameInput, setNicknameInput] = useState('');
+  const [tourStatus, setTourStatus] = useState<TourStatus>({ active: false, label: '' });
   const [onlineCount, setOnlineCount] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -49,10 +48,15 @@ export const OverlayUI: React.FC = () => {
     checkMobile();
     window.addEventListener('resize', checkMobile);
 
-    // 닉네임 연동 및 멀티플레이어 접속자 수 구독
-    setNickname(multiplayer.getNickname());
+    // 닉네임 실시간 연동 및 멀티플레이어 접속자 수 구독
+    const unsubNick = multiplayer.subscribeNickname((nextName) => {
+      setNickname(nextName);
+    });
     const unsub = multiplayer.subscribeCount((count) => {
       setOnlineCount(count);
+    });
+    const unsubTour = subscribeTourStatus((status) => {
+      setTourStatus(status);
     });
     let guideTimer: number | null = null;
     const unsubZone = subscribeStreamZone((inZone) => {
@@ -77,11 +81,41 @@ export const OverlayUI: React.FC = () => {
 
     return () => {
       window.removeEventListener('resize', checkMobile);
+      unsubNick();
       unsub();
+      unsubTour();
       unsubZone();
       if (guideTimer !== null) window.clearTimeout(guideTimer);
     };
   }, []);
+
+  const handleQuickStart = () => {
+    sound.playSingingBowl();
+    onStart();
+  };
+
+  const handleStartTour = () => {
+    sound.playSingingBowl();
+    onStart();
+    startAutoTour();
+  };
+
+  const handleOpenNicknameModal = () => {
+    setNicknameInput(nickname);
+    setShowNicknameModal(true);
+  };
+
+  const handleSaveNickname = (startAfter: boolean) => {
+    const trimmed = nicknameInput.trim();
+    if (trimmed) {
+      multiplayer.setNickname(trimmed);
+    }
+    setShowNicknameModal(false);
+    if (startAfter) {
+      sound.playSingingBowl();
+      onStart();
+    }
+  };
 
   const handleLaunchBoat = (label: '분노' | '두려움') => {
     sound.playSingingBowl();
@@ -105,8 +139,155 @@ export const OverlayUI: React.FC = () => {
   };
 
   return (
-    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 20 }}>
-      {/* 1. 상단 헤더 바 */}
+    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 40 }}>
+      {/* 0. 첫 시작 화면: "바로시작", "둘러보기", "호칭입력" 버튼 */}
+      {!hasStarted && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'radial-gradient(circle at center, rgba(28, 25, 23, 0.34) 0%, rgba(15, 23, 42, 0.68) 100%)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            pointerEvents: 'auto',
+            zIndex: 50,
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              backgroundColor: 'rgba(28, 25, 23, 0.82)',
+              backdropFilter: 'blur(14px)',
+              borderRadius: 28,
+              border: '1.5px solid rgba(245, 158, 11, 0.45)',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5)',
+              padding: '32px 26px 28px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              color: '#fafaf9',
+            }}
+          >
+            <span style={{ fontSize: 42, lineHeight: 1, marginBottom: 10 }}>🪷</span>
+            <h1
+              style={{
+                margin: 0,
+                fontFamily: "'Noto Serif KR', serif",
+                fontSize: 26,
+                fontWeight: 700,
+                letterSpacing: 3,
+                color: '#fef3c7',
+                textShadow: '0 2px 10px rgba(0,0,0,0.45)',
+              }}
+            >
+              삿상명상
+            </h1>
+            <p
+              style={{
+                margin: '8px 0 18px',
+                fontSize: 13,
+                color: '#d6d3d1',
+                letterSpacing: 0.5,
+              }}
+            >
+              고요한 산사 3D 명상 도량
+            </p>
+
+            {/* 현재 설정된 호칭 배지 */}
+            <div
+              style={{
+                marginBottom: 22,
+                padding: '6px 14px',
+                borderRadius: 999,
+                backgroundColor: 'rgba(255, 255, 255, 0.09)',
+                border: '1px solid rgba(254, 243, 199, 0.28)',
+                fontSize: 13,
+                color: '#fde68a',
+              }}
+            >
+              현재 호칭 : <strong style={{ color: '#ffffff' }}>{nickname}</strong>
+            </div>
+
+            {/* 3개 메인 버튼: 바로시작 / 둘러보기 / 호칭입력 */}
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <button
+                onClick={handleQuickStart}
+                style={{
+                  width: '100%',
+                  padding: '14px 20px',
+                  borderRadius: 16,
+                  background: 'linear-gradient(135deg, #b45309 0%, #78350f 100%)',
+                  color: '#fef3c7',
+                  border: '1.5px solid #f59e0b',
+                  boxShadow: '0 6px 20px rgba(180, 83, 9, 0.38)',
+                  fontSize: 17,
+                  fontWeight: 700,
+                  fontFamily: "'Noto Serif KR', serif",
+                  letterSpacing: 2,
+                  cursor: 'pointer',
+                }}
+              >
+                바로시작
+              </button>
+
+              <button
+                onClick={handleStartTour}
+                style={{
+                  width: '100%',
+                  padding: '13px 20px',
+                  borderRadius: 16,
+                  background: 'linear-gradient(135deg, #115e59 0%, #134e4a 100%)',
+                  color: '#f0fdfa',
+                  border: '1.5px solid rgba(45, 212, 191, 0.65)',
+                  boxShadow: '0 6px 18px rgba(17, 94, 89, 0.32)',
+                  fontSize: 16,
+                  fontWeight: 700,
+                  fontFamily: "'Noto Serif KR', serif",
+                  letterSpacing: 2,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 3,
+                }}
+              >
+                <span>둘러보기</span>
+                <span style={{ fontSize: 11, fontWeight: 400, color: '#ccfbf1', letterSpacing: 0.3 }}>
+                  법당 → 반가사유상 → 회향교 자동 이동
+                </span>
+              </button>
+
+              <button
+                onClick={handleOpenNicknameModal}
+                style={{
+                  width: '100%',
+                  padding: '13px 20px',
+                  borderRadius: 16,
+                  backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                  color: '#f8fafc',
+                  border: '1.5px solid rgba(255, 255, 255, 0.35)',
+                  fontSize: 16,
+                  fontWeight: 600,
+                  fontFamily: "'Noto Serif KR', serif",
+                  letterSpacing: 2,
+                  cursor: 'pointer',
+                }}
+              >
+                호칭입력
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1. 상단 헤더 바 (입장 후 표시) */}
+      {hasStarted && (
       <header
         style={{
           position: 'absolute',
@@ -137,7 +318,7 @@ export const OverlayUI: React.FC = () => {
               삿상명상
             </h1>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, pointerEvents: 'auto' }}>
             <span
               style={{
                 width: 8,
@@ -155,7 +336,24 @@ export const OverlayUI: React.FC = () => {
                 textShadow: '0 1px 4px rgba(0,0,0,0.5)',
               }}
             >
-              <strong>{nickname}</strong> &nbsp;·&nbsp; 함께하는 이: <strong>{onlineCount}명</strong>
+              <button
+                onClick={handleOpenNicknameModal}
+                title="클릭하여 호칭 변경"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: '#ffffff',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: 2,
+                }}
+              >
+                {nickname}
+              </button>
+              {' '}· 함께하는 이: <strong>{onlineCount}명</strong>
             </span>
           </div>
         </div>
@@ -243,9 +441,53 @@ export const OverlayUI: React.FC = () => {
           </button>
         </div>
       </header>
+      )}
 
-      {/* 2. 하단 조작 가이드 안내 (컴퓨터 전용 — 휴대폰에서는 표시하지 않음) */}
-      {!isMobile && (
+      {/* 1-B. '둘러보기' 자동 순례 진행 중 상단 안내 바 */}
+      {hasStarted && tourStatus.active && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 74,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '8px 14px 8px 18px',
+            borderRadius: 999,
+            backgroundColor: 'rgba(15, 23, 42, 0.78)',
+            backdropFilter: 'blur(10px)',
+            border: '1px solid rgba(45, 212, 191, 0.5)',
+            boxShadow: '0 6px 20px rgba(0,0,0,0.32)',
+            color: '#f0fdfa',
+            fontSize: 13,
+            fontFamily: "'Noto Serif KR', serif",
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            whiteSpace: 'nowrap',
+            pointerEvents: 'auto',
+          }}
+        >
+          <span>🚶 둘러보기 · <strong>{tourStatus.label}</strong></span>
+          <button
+            onClick={() => stopAutoTour()}
+            style={{
+              padding: '4px 10px',
+              borderRadius: 999,
+              backgroundColor: 'rgba(255, 255, 255, 0.16)',
+              color: '#fef3c7',
+              border: '1px solid rgba(254, 243, 199, 0.4)',
+              fontSize: 11,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            직접 이동
+          </button>
+        </div>
+      )}
+
+      {/* 2. 하단 조작 가이드 안내 (입장 후 컴퓨터 전용 — 휴대폰에서는 표시하지 않음) */}
+      {hasStarted && !isMobile && (
         <footer
           style={{
             position: 'absolute',
@@ -285,7 +527,7 @@ export const OverlayUI: React.FC = () => {
       )}
 
       {/* 2-B. 개천 다리 상류 양쪽 3m 구역 진입 시: 설명서는 3초 후 사라지고 '분노' / '두려움' 버튼만 남음 */}
-      {inStreamZone && (
+      {hasStarted && !tourStatus.active && inStreamZone && (
         <div
           style={{
             position: 'absolute',
@@ -575,6 +817,145 @@ export const OverlayUI: React.FC = () => {
               </p>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* 5. 호칭 입력 팝업 모달 (첫 화면 '호칭입력' 및 입장 후 호칭 클릭 시 표시) */}
+      {showNicknameModal && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.58)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+            padding: 20,
+            zIndex: 60,
+          }}
+          onClick={() => setShowNicknameModal(false)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveNickname(false);
+            }}
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              backgroundColor: '#fafaf9',
+              borderRadius: 22,
+              padding: '28px 24px 24px',
+              boxShadow: '0 24px 48px rgba(0, 0, 0, 0.35)',
+              position: 'relative',
+              border: '1.5px solid #e7e5e4',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowNicknameModal(false)}
+              style={{
+                position: 'absolute',
+                top: 16,
+                right: 16,
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                color: '#78716c',
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <span style={{ fontSize: 32, display: 'block', marginBottom: 8 }}>🪷</span>
+            <h3
+              style={{
+                margin: '0 0 8px',
+                fontFamily: "'Noto Serif KR', serif",
+                fontSize: 20,
+                fontWeight: 700,
+                color: '#1c1917',
+              }}
+            >
+              호칭 입력
+            </h3>
+            <p
+              style={{
+                margin: '0 0 18px',
+                fontSize: 13,
+                color: '#57534e',
+                lineHeight: 1.6,
+              }}
+            >
+              도량에서 캐릭터 위에 표시될 호칭을 입력해 주세요.
+            </p>
+
+            <input
+              type="text"
+              value={nicknameInput}
+              onChange={(e) => setNicknameInput(e.target.value)}
+              maxLength={16}
+              autoFocus
+              placeholder="호칭을 입력하세요 (최대 16자)"
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1.5px solid #d6d3d1',
+                fontSize: 16,
+                color: '#1c1917',
+                backgroundColor: '#ffffff',
+                outline: 'none',
+                textAlign: 'center',
+                fontFamily: "'Noto Serif KR', serif",
+                marginBottom: 18,
+              }}
+            />
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="submit"
+                style={{
+                  flex: 1,
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  backgroundColor: '#e7e5e4',
+                  color: '#292524',
+                  border: 'none',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                확인
+              </button>
+              {!hasStarted && (
+                <button
+                  type="button"
+                  onClick={() => handleSaveNickname(true)}
+                  style={{
+                    flex: 1.4,
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    background: 'linear-gradient(135deg, #b45309 0%, #78350f 100%)',
+                    color: '#fef3c7',
+                    border: '1px solid #f59e0b',
+                    fontSize: 14,
+                    fontWeight: 700,
+                    fontFamily: "'Noto Serif KR', serif",
+                    cursor: 'pointer',
+                  }}
+                >
+                  적용 후 바로시작
+                </button>
+              )}
+            </div>
+          </form>
         </div>
       )}
     </div>

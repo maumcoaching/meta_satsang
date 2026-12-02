@@ -1,13 +1,20 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Experience } from './components/world/Experience';
 import { OverlayUI } from './components/ui/OverlayUI';
 import { Joystick } from './components/ui/Joystick';
-import { usePlayerControls } from './components/player/usePlayerControls';
+import { usePlayerControls, sharedControls } from './components/player/usePlayerControls';
 
 export const App: React.FC = () => {
+  const [hasStarted, setHasStarted] = useState(false);
+
   // 전역 키보드 조작 이벤트 리스너 등록
   usePlayerControls();
+
+  const handleStart = () => {
+    sharedControls.started = true;
+    setHasStarted(true);
+  };
 
   return (
     <div style={{ width: '100vw', height: '100vh', position: 'relative', overflow: 'hidden' }}>
@@ -20,11 +27,11 @@ export const App: React.FC = () => {
         <Experience />
       </Canvas>
 
-      {/* 2. 모바일 가상 조이스틱 & 행동 버튼 */}
-      <Joystick />
+      {/* 2. 모바일 가상 조이스틱 & 행동 버튼 (입장 후 표시) */}
+      {hasStarted && <Joystick />}
 
-      {/* 3. 2D 오버레이 UI (헤더, 사운드, 목탁, 조작 가이드) */}
-      <OverlayUI />
+      {/* 3. 2D 오버레이 UI (시작 화면, 헤더, 사운드, 둘러보기 안내, 조작 가이드) */}
+      <OverlayUI hasStarted={hasStarted} onStart={handleStart} />
     </div>
   );
 };

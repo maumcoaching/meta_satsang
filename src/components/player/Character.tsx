@@ -2,12 +2,18 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { sharedControls, subscribePaperBoat } from './usePlayerControls';
+import {
+  sharedControls,
+  subscribePaperBoat,
+  subscribeTourCommand,
+  setTourStatus,
+} from './usePlayerControls';
 import { sound } from '../audio/SoundEffects';
 import { multiplayer } from '../multiplayer/MultiplayerService';
 import {
   BRIDGE_Z,
   BRIDGE_HALF_WIDTH,
+  BRIDGE_HALF_LENGTH,
   STREAM_BLOCK_HALF_WIDTH,
   getStreamCenterX,
   getBridgeHeight,
@@ -115,6 +121,59 @@ const TAPDORI_TRIGGER_DIST = 3.0; // 반가사유상 3m 이내 접근 시 '탑�
 const TAPDORI_RADIUS = 2.4;       // 좌대와 옆 다도 선반에 걸리지 않는 시계방향 원형 궤도 반경
 const TAPDORI_SPEED = 2.2;        // 경건하게 걷는 탑돌이 선속도 (m/s)
 
+interface TourWaypoint {
+  x: number;
+  z: number;
+  speed: number;
+  label: string;
+  pauseDuration?: number;
+  pauseLookRot?: number;
+  pauseBow?: boolean;
+}
+
+// '둘러보기' 자동 순례 경로: 도량 입구 -> 법당 불단 앞 -> 서원동산 반가사유상 앞 -> 회향교 앞
+const BRIDGE_FRONT_X = getStreamCenterX(BRIDGE_Z) - BRIDGE_HALF_LENGTH - 1.25;
+const AUTO_TOUR_WAYPOINTS: TourWaypoint[] = [
+  { x: 0, z: 14.0, speed: 6.2, label: '법당으로 이동 중' },
+  { x: 0, z: 7.2, speed: 5.0, label: '법당으로 이동 중' },
+  { x: 0, z: 5.2, speed: 4.0, label: '법당으로 입장 중' },
+  {
+    x: 0,
+    z: -3.0,
+    speed: 3.6,
+    label: '법당 참배 중',
+    pauseDuration: 2.6,
+    pauseLookRot: Math.PI,
+    pauseBow: true,
+  },
+  { x: 0, z: 5.2, speed: 4.2, label: '반가사유상으로 이동 중' },
+  { x: 0, z: 10.2, speed: 4.8, label: '반가사유상으로 이동 중' },
+  { x: -9.5, z: 11.2, speed: 5.6, label: '서원동산으로 이동 중' },
+  { x: -14.5, z: 15.2, speed: 5.4, label: '반가사유상으로 이동 중' },
+  { x: -20.0, z: 15.4, speed: 4.8, label: '반가사유상으로 이동 중' },
+  {
+    x: -24.0,
+    z: 15.0,
+    speed: 4.0,
+    label: '반가사유상 참배 중',
+    pauseDuration: 2.6,
+    pauseLookRot: Math.PI,
+    pauseBow: true,
+  },
+  { x: -14.0, z: 16.2, speed: 5.4, label: '회향교로 이동 중' },
+  { x: 0.0, z: 16.0, speed: 6.0, label: '회향교로 이동 중' },
+  { x: 8.0, z: 15.0, speed: 5.2, label: '회향교로 이동 중' },
+  {
+    x: BRIDGE_FRONT_X,
+    z: BRIDGE_Z,
+    speed: 4.0,
+    label: '회향교 도착',
+    pauseDuration: 1.8,
+    pauseLookRot: Math.PI / 2,
+    pauseBow: true,
+  },
+];
+
 export const Character: React.FC = () => {
   const group = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
@@ -132,6 +191,14 @@ export const Character: React.FC = () => {
   const { camera, gl } = useThree();
 
   const BASE_BODY_Y = 0.66;
+
+  // 실시간 호칭(닉네임) 및 자동 둘러보기 상태 관리
+  const [nickname, setNickname] = useState(() => multiplayer.getNickname());
+  const [isTouring, setIsTouring] = useState(false);
+
+  const tourActiveRef = useRef(false);
+  const tourIndexRef = useRef(0);
+  const tourPauseTimerRef = useRef(0);
 
   // 좌복 위 절하기(오체투지 큰절) 상태 관리
   const [isOnCushion, setIsOnCushion] = useState(false);
@@ -194,6 +261,40 @@ export const Character: React.FC = () => {
   const prevMouse = useRef({ x: 0, y: 0 });
   const prevInStreamZoneRef = useRef(false);
   const watchStreamTimerRef = useRef(0);
+
+  // 실시간 호칭 변경 구독 및 '둘러보기' 자동 순례 명령 구독
+  useEffect(() => {
+    const unsubNick = multiplayer.subscribeNickname((nextName) => {
+      setNickname(nextName);
+    });
+    const unsubTour = subscribeTourCommand((cmd) => {
+      if (cmd === 'start') {
+        // 다른 동작 초기화 후 둘러보기 시작
+        sharedControls.meditate = false;
+        sharedControls.bow = false;
+        sharedControls.prostrate = false;
+        setIsProstrating(false);
+        tapdoriStageRef.current = 'idle';
+        setIsTapdori(false);
+
+        tourIndexRef.current = 0;
+        tourPauseTimerRef.current = 0;
+        tourActiveRef.current = true;
+        setIsTouring(true);
+        setTourStatus(true, AUTO_TOUR_WAYPOINTS[0].label);
+      } else {
+        tourActiveRef.current = false;
+        tourPauseTimerRef.current = 0;
+        sharedControls.bow = false;
+        setIsTouring(false);
+        setTourStatus(false, '');
+      }
+    });
+    return () => {
+      unsubNick();
+      unsubTour();
+    };
+  }, []);
 
   // '분노' / '두려움' 종이배를 띄우면 캐릭터와 카메라가 종이배가 흘러가는 하류 냇물을 저절로 바라보도록 설정
   useEffect(() => {
@@ -259,7 +360,7 @@ export const Character: React.FC = () => {
     }
 
     const inputLength = Math.hypot(moveX, moveZ);
-    // 이동 입력이 들어오면 절하기 또는 탑돌이 동작을 자연스럽게 중단하고 걸어갈 수 있도록 함
+    // 이동 입력이 들어오면 절하기, 탑돌이, 자동 둘러보기 동작을 자연스럽게 중단하고 자유롭게 걸어갈 수 있도록 함
     if (inputLength > 0.15 && sharedControls.prostrate) {
       sharedControls.prostrate = false;
       setIsProstrating(false);
@@ -269,16 +370,120 @@ export const Character: React.FC = () => {
       setIsTapdori(false);
       sharedControls.bow = false;
     }
+    if (inputLength > 0.15 && tourActiveRef.current) {
+      tourActiveRef.current = false;
+      tourPauseTimerRef.current = 0;
+      sharedControls.bow = false;
+      setIsTouring(false);
+      setTourStatus(false, '');
+    }
+
+    let isTourWalking = false;
+
+    // 2-0. '둘러보기' 자동 순례 이동 (법당 -> 반가사유상 앞 -> 회향교 앞)
+    if (tourActiveRef.current) {
+      const wp = AUTO_TOUR_WAYPOINTS[tourIndexRef.current];
+      if (!wp) {
+        tourActiveRef.current = false;
+        sharedControls.bow = false;
+        setIsTouring(false);
+        setTourStatus(false, '');
+      } else {
+        const dx = wp.x - position.current.x;
+        const dz = wp.z - position.current.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 0.18 && tourPauseTimerRef.current === 0) {
+          isTourWalking = true;
+          const step = Math.min(dist, wp.speed * delta);
+          position.current.x += (dx / dist) * step;
+          position.current.z += (dz / dist) * step;
+
+          const targetRot = Math.atan2(dx, dz);
+          let rotDiff = targetRot - currentRotation.current;
+          while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+          while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+          currentRotation.current += rotDiff * Math.min(1, delta * 9);
+          group.current.rotation.y = currentRotation.current;
+
+          if (!isDragging.current) {
+            const targetCamX = targetRot + Math.PI;
+            let camDiff = targetCamX - camAngleX.current;
+            while (camDiff < -Math.PI) camDiff += Math.PI * 2;
+            while (camDiff > Math.PI) camDiff -= Math.PI * 2;
+            camAngleX.current += camDiff * Math.min(1, delta * 3.0);
+            camAngleY.current = THREE.MathUtils.lerp(camAngleY.current, 0.26, Math.min(1, delta * 3.0));
+          }
+
+          stepTimer.current += delta;
+          if (stepTimer.current > 0.32) {
+            sound.playStep();
+            stepTimer.current = 0;
+          }
+        } else if (wp.pauseDuration && wp.pauseDuration > 0) {
+          // 주요 명소 도착: 잠시 멈춰 정면을 바라보며 합장 참배
+          if (tourPauseTimerRef.current === 0) {
+            setTourStatus(true, wp.label);
+            if (wp.pauseBow) {
+              sharedControls.bow = true;
+              sound.playSingingBowl();
+            }
+          }
+          tourPauseTimerRef.current += delta;
+
+          if (wp.pauseLookRot !== undefined) {
+            let rotDiff = wp.pauseLookRot - currentRotation.current;
+            while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+            while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+            currentRotation.current += rotDiff * Math.min(1, delta * 8);
+            group.current.rotation.y = currentRotation.current;
+
+            if (!isDragging.current) {
+              const targetCamX = wp.pauseLookRot + Math.PI;
+              let camDiff = targetCamX - camAngleX.current;
+              while (camDiff < -Math.PI) camDiff += Math.PI * 2;
+              while (camDiff > Math.PI) camDiff -= Math.PI * 2;
+              camAngleX.current += camDiff * Math.min(1, delta * 3.5);
+              camAngleY.current = THREE.MathUtils.lerp(camAngleY.current, 0.24, Math.min(1, delta * 3.0));
+            }
+          }
+
+          if (tourPauseTimerRef.current >= wp.pauseDuration) {
+            sharedControls.bow = false;
+            tourPauseTimerRef.current = 0;
+            tourIndexRef.current += 1;
+            if (tourIndexRef.current < AUTO_TOUR_WAYPOINTS.length) {
+              setTourStatus(true, AUTO_TOUR_WAYPOINTS[tourIndexRef.current].label);
+            } else {
+              tourActiveRef.current = false;
+              setIsTouring(false);
+              setTourStatus(false, '');
+            }
+          }
+        } else {
+          // 경유지 통과 -> 다음 웨이포인트로 즉시 전환
+          tourIndexRef.current += 1;
+          if (tourIndexRef.current < AUTO_TOUR_WAYPOINTS.length) {
+            setTourStatus(true, AUTO_TOUR_WAYPOINTS[tourIndexRef.current].label);
+          } else {
+            tourActiveRef.current = false;
+            setIsTouring(false);
+            setTourStatus(false, '');
+          }
+        }
+      }
+    }
 
     const isAutoWalking =
       tapdoriStageRef.current === 'aligning' || tapdoriStageRef.current === 'walking';
     const isManualMoving =
+      !tourActiveRef.current &&
       tapdoriStageRef.current === 'idle' &&
       inputLength > 0.1 &&
       !sharedControls.meditate &&
       !sharedControls.bow &&
       !sharedControls.prostrate;
-    const isMoving = isManualMoving || isAutoWalking;
+    const isMoving = isManualMoving || isAutoWalking || isTourWalking;
 
     // 2-A. 반가사유상 '탑돌이' (정면 시작점 정렬 -> 시계방향 한 바퀴 -> 정면에서 합장 인사 후 종료)
     if (tapdoriStageRef.current === 'aligning') {
@@ -874,9 +1079,9 @@ export const Character: React.FC = () => {
 
   return (
     <group ref={group} position={[0, 0, 34.5]} rotation={[0, Math.PI, 0]}>
-      {/* 좌복 위에 올라섰을 때만 나타나는 '절하기' 버튼 (절하는 동안에는 표시 숨김) */}
-      {isOnCushion && !isProstrating && (
-        <Html position={[0, 1.52, 0]} center>
+      {/* 좌복 위에 올라섰을 때만 나타나는 '절하기' 버튼 (절하기 및 자동 둘러보기 중에는 표시 숨김) */}
+      {isOnCushion && !isProstrating && !isTouring && (
+        <Html position={[0, 1.64, 0]} center>
           <div style={{ pointerEvents: 'auto' }}>
             <button
               onClick={handleStartProstrate}
@@ -905,9 +1110,9 @@ export const Character: React.FC = () => {
         </Html>
       )}
 
-      {/* 반가사유상 3m 이내에 접근했을 때 나타나는 '탑돌이' 버튼 (탑돌이 진행 중에는 숨김) */}
-      {isNearMaitreya && !isTapdori && (
-        <Html position={[0, 1.52, 0]} center>
+      {/* 반가사유상 3m 이내에 접근했을 때 나타나는 '탑돌이' 버튼 (탑돌이 및 자동 둘러보기 중에는 숨김) */}
+      {isNearMaitreya && !isTapdori && !isTouring && (
+        <Html position={[0, 1.64, 0]} center>
           <div style={{ pointerEvents: 'auto' }}>
             <button
               onClick={handleStartTapdori}
@@ -936,25 +1141,25 @@ export const Character: React.FC = () => {
         </Html>
       )}
 
-      {/* 머리 위 내 닉네임 명찰 (모바일 최적화: 기존 distanceFactor 14 -> 3.5로 축소하여 실제 화면 너비 25% 구현) */}
-      <Html position={[0, 1.18, 0]} center distanceFactor={3.5}>
+      {/* 머리 위 내 호칭 명찰 (기존 대비 2배 확대: distanceFactor 5.0, fontSize 14) */}
+      <Html position={[0, 1.26, 0]} center distanceFactor={5.0}>
         <div
           style={{
-            backgroundColor: 'rgba(15, 23, 42, 0.68)',
-            backdropFilter: 'blur(3px)',
+            backgroundColor: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(4px)',
             color: '#f8fafc',
-            padding: '2px 6px',
-            borderRadius: 6,
-            fontSize: 10,
-            fontWeight: 500,
+            padding: '4px 10px',
+            borderRadius: 9,
+            fontSize: 14,
+            fontWeight: 600,
             whiteSpace: 'nowrap',
             pointerEvents: 'none',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-            lineHeight: 1.2,
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            boxShadow: '0 2px 6px rgba(0,0,0,0.28)',
+            lineHeight: 1.25,
           }}
         >
-          {multiplayer.getNickname()}
+          {nickname}
         </div>
       </Html>
 

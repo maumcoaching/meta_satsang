@@ -9,6 +9,7 @@ export interface PlayerControlsState {
   meditate: boolean;
   bow: boolean;
   prostrate: boolean;
+  sit: boolean;
   joystickX: number;
   joystickY: number;
   playerX: number;
@@ -28,6 +29,7 @@ export const sharedControls: PlayerControlsState = {
   meditate: false,
   bow: false,
   prostrate: false,
+  sit: false,
   joystickX: 0,
   joystickY: 0,
   playerX: 0,

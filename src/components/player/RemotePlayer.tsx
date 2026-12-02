@@ -88,6 +88,11 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, targetY, delta * 14);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, targetZ, delta * 14);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetRotX, delta * 14);
+      } else if (player.sit) {
+        const breathe = Math.sin(time * 2.2) * 0.008;
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.70 + breathe, delta * 10);
+        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.01, delta * 10);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.04, delta * 10);
       } else if (player.meditate) {
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.34, delta * 8);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
@@ -174,6 +179,15 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         lerpRot(rightForearmRef.current, -1.35, 0, -0.92);
         lerpRot(leftHandRef.current, -0.255, 0.714, -0.786);
         lerpRot(rightHandRef.current, -0.255, -0.714, 0.786);
+      } else if (player.sit) {
+        lerpPos(leftArmRef.current, -0.21, 0.19, 0.03);
+        lerpPos(rightArmRef.current, 0.21, 0.19, 0.03);
+        lerpRot(leftArmRef.current, -0.44, 0, -0.08);
+        lerpRot(rightArmRef.current, -0.44, 0, 0.08);
+        lerpRot(leftForearmRef.current, -0.82, 0, 0.35);
+        lerpRot(rightForearmRef.current, -0.82, 0, -0.35);
+        lerpRot(leftHandRef.current, -0.1, 0, 0);
+        lerpRot(rightHandRef.current, -0.1, 0, 0);
       } else if (player.meditate) {
         // 좌선(명상): 아랫배 단전 앞에 두 손을 가지런히 포개어 모음 (선정인)
         lerpPos(leftArmRef.current, -0.21, 0.19, 0.03);
@@ -231,6 +245,11 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         rightLegRef.current.position.set(0.11, legY, legZ);
         leftLegRef.current.rotation.set(localLegRotX, 0, 0);
         rightLegRef.current.rotation.set(localLegRotX, 0, 0);
+      } else if (player.sit) {
+        leftLegRef.current.position.set(-0.12, -0.23, 0.14);
+        rightLegRef.current.position.set(0.12, -0.23, 0.14);
+        leftLegRef.current.rotation.set(-0.68, 0, 0);
+        rightLegRef.current.rotation.set(-0.68, 0, 0);
       } else if (player.meditate) {
         leftLegRef.current.position.set(-0.18, -0.22, 0.10);
         rightLegRef.current.position.set(0.18, -0.22, 0.14);

@@ -18,6 +18,13 @@ import {
   getStreamCenterX,
   getBridgeHeight,
 } from '../world/MountainStream';
+import {
+  CAMPFIRE_CENTER_X,
+  CAMPFIRE_CENTER_Z,
+  CAMPFIRE_COLLISION_RADIUS,
+  CAMPFIRE_SEATS,
+  CampfireSeat,
+} from '../world/CampfireArea';
 
 // 지형 및 건축물 높이 감지 함수 (단상/불단, 반가사유상 좌대, 금강좌 기단 등은 올라갈 수 없도록 제외)
 function getGroundHeight(x: number, z: number): number {
@@ -204,6 +211,12 @@ export const Character: React.FC = () => {
   const [isOnCushion, setIsOnCushion] = useState(false);
   const [isProstrating, setIsProstrating] = useState(false);
 
+  // 모닥불 주변 의자 6개 앉기 상태 관리
+  const [nearbySeat, setNearbySeat] = useState<CampfireSeat | null>(null);
+  const [isSitting, setIsSitting] = useState(false);
+  const nearbySeatIdRef = useRef<number | null>(null);
+  const activeSeatRef = useRef<CampfireSeat | null>(null);
+
   const onCushionRef = useRef(false);
   const activeCushionPosRef = useRef<{ x: number; z: number } | null>(null);
   const prostrateTimerRef = useRef(0);
@@ -217,6 +230,29 @@ export const Character: React.FC = () => {
   const tapdoriAngleRef = useRef(0);
   const tapdoriAccumRef = useRef(0);
   const tapdoriBowTimerRef = useRef(0);
+
+  // 모닥불 의자 앉기 / 일어나기 핸들러
+  const handleSitOnChair = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (!nearbySeat) return;
+    sound.playStep();
+
+    sharedControls.meditate = false;
+    sharedControls.bow = false;
+    sharedControls.prostrate = false;
+    setIsProstrating(false);
+
+    sharedControls.sit = true;
+    activeSeatRef.current = nearbySeat;
+    setIsSitting(true);
+  };
+
+  const handleStandUpChair = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    sharedControls.sit = false;
+    activeSeatRef.current = null;
+    setIsSitting(false);
+  };
 
   // 절하기 버튼 클릭 시 1배(오체투지 큰절) 시작
   const handleStartProstrate = (e?: React.MouseEvent) => {
@@ -360,10 +396,15 @@ export const Character: React.FC = () => {
     }
 
     const inputLength = Math.hypot(moveX, moveZ);
-    // 이동 입력이 들어오면 절하기, 탑돌이, 자동 둘러보기 동작을 자연스럽게 중단하고 자유롭게 걸어갈 수 있도록 함
+    // 이동 입력이 들어오면 절하기, 탑돌이, 의자 앉기, 자동 둘러보기 동작을 자연스럽게 중단하고 자유롭게 걸어갈 수 있도록 함
     if (inputLength > 0.15 && sharedControls.prostrate) {
       sharedControls.prostrate = false;
       setIsProstrating(false);
+    }
+    if (inputLength > 0.15 && sharedControls.sit) {
+      sharedControls.sit = false;
+      activeSeatRef.current = null;
+      setIsSitting(false);
     }
     if (inputLength > 0.15 && tapdoriStageRef.current !== 'idle') {
       tapdoriStageRef.current = 'idle';
@@ -482,7 +523,8 @@ export const Character: React.FC = () => {
       inputLength > 0.1 &&
       !sharedControls.meditate &&
       !sharedControls.bow &&
-      !sharedControls.prostrate;
+      !sharedControls.prostrate &&
+      !sharedControls.sit;
     const isMoving = isManualMoving || isAutoWalking || isTourWalking;
 
     // 2-A. 반가사유상 '탑돌이' (정면 시작점 정렬 -> 시계방향 한 바퀴 -> 정면에서 합장 인사 후 종료)
@@ -698,6 +740,9 @@ export const Character: React.FC = () => {
         pushOutOfCircle(position.current, tree.x, tree.z, tree.r);
       }
 
+      // [H] 회향교 너머 모닥불 화덕 충돌 처리 (화덕 안에 들어가지 않도록 차단)
+      pushOutOfCircle(position.current, CAMPFIRE_CENTER_X, CAMPFIRE_CENTER_Z, CAMPFIRE_COLLISION_RADIUS);
+
       // 캐릭터가 이동하는 방향을 바라보도록 부드럽게 회전
       const targetRotation = Math.atan2(dirX, dirZ);
       let diff = targetRotation - currentRotation.current;
@@ -732,6 +777,39 @@ export const Character: React.FC = () => {
     if (nowNearMaitreya !== nearMaitreyaRef.current) {
       nearMaitreyaRef.current = nowNearMaitreya;
       setIsNearMaitreya(nowNearMaitreya);
+    }
+
+    // 3-A1. 회향교 너머 모닥불 주변 의자 6개 근접 감지 및 착석 시 위치·방향 정렬
+    let closestSeat: CampfireSeat | null = null;
+    let closestSeatDist = 1.15;
+    for (const seat of CAMPFIRE_SEATS) {
+      const d = Math.hypot(position.current.x - seat.x, position.current.z - seat.z);
+      if (d <= closestSeatDist) {
+        closestSeatDist = d;
+        closestSeat = seat;
+      }
+    }
+    const nextSeatId = closestSeat ? closestSeat.id : null;
+    if (nextSeatId !== nearbySeatIdRef.current) {
+      nearbySeatIdRef.current = nextSeatId;
+      setNearbySeat(closestSeat);
+    }
+
+    if (sharedControls.sit && activeSeatRef.current) {
+      const seat = activeSeatRef.current;
+      // 의자 좌판 중앙(모닥불 쪽으로 살짝 앞쪽)에 자연스럽게 착석
+      const sitX = seat.x + Math.sin(seat.facingRot) * 0.04;
+      const sitZ = seat.z + Math.cos(seat.facingRot) * 0.04;
+      position.current.x = THREE.MathUtils.lerp(position.current.x, sitX, Math.min(1, delta * 10));
+      position.current.z = THREE.MathUtils.lerp(position.current.z, sitZ, Math.min(1, delta * 10));
+      group.current.position.x = position.current.x;
+      group.current.position.z = position.current.z;
+
+      let rotDiff = seat.facingRot - currentRotation.current;
+      while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+      while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+      currentRotation.current += rotDiff * Math.min(1, delta * 10);
+      group.current.rotation.y = currentRotation.current;
     }
 
     // 3-A2. 개천 상류 종이배 구역 진입 시 또는 종이배 띄우기 시 캐릭터와 카메라가 종이배가 흘러가는 냇물(하류)을 저절로 바라보도록 각도 조절
@@ -859,6 +937,12 @@ export const Character: React.FC = () => {
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, targetY, delta * 14);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, targetZ, delta * 14);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetRotX, delta * 14);
+      } else if (sharedControls.sit) {
+        // 모닥불 의자에 편안히 앉은 자세 (좌판 방석 높이에 맞춰 안착)
+        const breathe = Math.sin(time * 2.2) * 0.008;
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.70 + breathe, delta * 10);
+        bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.01, delta * 10);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.04, delta * 10);
       } else if (sharedControls.meditate) {
         const sitTargetY = 0.34;
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, sitTargetY, delta * 8);
@@ -951,6 +1035,16 @@ export const Character: React.FC = () => {
         lerpRot(rightForearmRef.current, -1.35, 0, -0.92);
         lerpRot(leftHandRef.current, -0.255, 0.714, -0.786);
         lerpRot(rightHandRef.current, -0.255, -0.714, 0.786);
+      } else if (sharedControls.sit) {
+        // 의자에 앉아 모닥불 온기를 쬐듯 두 손을 앞으로 편안히 모음
+        lerpPos(leftArmRef.current, -0.21, 0.19, 0.03);
+        lerpPos(rightArmRef.current, 0.21, 0.19, 0.03);
+        lerpRot(leftArmRef.current, -0.44, 0, -0.08);
+        lerpRot(rightArmRef.current, -0.44, 0, 0.08);
+        lerpRot(leftForearmRef.current, -0.82, 0, 0.35);
+        lerpRot(rightForearmRef.current, -0.82, 0, -0.35);
+        lerpRot(leftHandRef.current, -0.1, 0, 0);
+        lerpRot(rightHandRef.current, -0.1, 0, 0);
       } else if (sharedControls.meditate) {
         // 좌선(명상): 아랫배 단전 앞에 두 손을 가지런히 포개어 모음 (선정인)
         lerpPos(leftArmRef.current, -0.21, 0.19, 0.03);
@@ -1011,6 +1105,12 @@ export const Character: React.FC = () => {
         rightLegRef.current.position.set(0.11, legY, legZ);
         leftLegRef.current.rotation.set(localLegRotX, 0, 0);
         rightLegRef.current.rotation.set(localLegRotX, 0, 0);
+      } else if (sharedControls.sit) {
+        // 의자 앞쪽으로 두 다리를 편안히 내리고 앉은 자세
+        leftLegRef.current.position.set(-0.12, -0.23, 0.14);
+        rightLegRef.current.position.set(0.12, -0.23, 0.14);
+        leftLegRef.current.rotation.set(-0.68, 0, 0);
+        rightLegRef.current.rotation.set(-0.68, 0, 0);
       } else if (sharedControls.meditate) {
         // 가부좌 / 책상다리(결가부좌): 양 무릎을 바깥쪽으로 벌리고 발목을 안쪽으로 교차하여 바닥에 평평하게 포갬
         leftLegRef.current.position.set(-0.18, -0.22, 0.10);
@@ -1073,6 +1173,7 @@ export const Character: React.FC = () => {
       meditate: !!sharedControls.meditate,
       bow: !!sharedControls.bow,
       prostrate: !!sharedControls.prostrate,
+      sit: !!sharedControls.sit,
       isMoving,
     });
   });
@@ -1136,6 +1237,63 @@ export const Character: React.FC = () => {
             >
               <span>🙏</span>
               <span>탑돌이</span>
+            </button>
+          </div>
+        </Html>
+      )}
+
+      {/* 모닥불 주변 의자 6개 근처에 다가가면 '앉기' / 앉아 있을 때는 '일어나기' 버튼 표시 */}
+      {nearbySeat && !isSitting && !isTouring && (
+        <Html position={[0, 1.64, 0]} center>
+          <div style={{ pointerEvents: 'auto' }}>
+            <button
+              onClick={handleSitOnChair}
+              style={{
+                padding: '7px 18px',
+                borderRadius: 22,
+                background: 'linear-gradient(135deg, #9a3412 0%, #431407 100%)',
+                color: '#fef3c7',
+                border: '1.5px solid #f59e0b',
+                boxShadow: '0 4px 14px rgba(0,0,0,0.38), 0 0 10px rgba(245, 158, 11, 0.3)',
+                fontSize: 13,
+                fontWeight: 700,
+                fontFamily: "'Noto Serif KR', serif",
+                letterSpacing: 1,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <span>🪑</span>
+              <span>앉기</span>
+            </button>
+          </div>
+        </Html>
+      )}
+
+      {isSitting && (
+        <Html position={[0, 1.64, 0]} center>
+          <div style={{ pointerEvents: 'auto' }}>
+            <button
+              onClick={handleStandUpChair}
+              style={{
+                padding: '6px 15px',
+                borderRadius: 20,
+                backgroundColor: 'rgba(28, 25, 23, 0.78)',
+                backdropFilter: 'blur(4px)',
+                color: '#fef3c7',
+                border: '1px solid rgba(245, 158, 11, 0.55)',
+                boxShadow: '0 3px 10px rgba(0,0,0,0.3)',
+                fontSize: 12,
+                fontWeight: 600,
+                fontFamily: "'Noto Serif KR', serif",
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              일어나기
             </button>
           </div>
         </Html>

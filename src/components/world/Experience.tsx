@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { Environment } from './Environment';
 import { Ground } from './Ground';
 import { MountainStream } from './MountainStream';
+import { CampfireArea } from './CampfireArea';
 import { TempleDeck } from './TempleDeck';
 import { CircleDeck } from './CircleDeck';
 import { Geumgangjwa } from './Geumgangjwa';
@@ -19,6 +20,9 @@ export const Experience: React.FC = () => {
 
       {/* 법당 오른쪽에서 북쪽 -> 남쪽으로 구비구비 흘러가는 산사 개천 */}
       <MountainStream />
+
+      {/* 회향교를 건넌 자리에 위치한 이글거리는 숯불 모닥불과 둘러앉는 원목 의자 6개 */}
+      <CampfireArea />
 
       {/* 대청마루, 기와지붕, 기둥, 풍경, 석등, 좌복 */}
       <TempleDeck />

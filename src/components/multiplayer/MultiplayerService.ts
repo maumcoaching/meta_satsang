@@ -8,6 +8,7 @@ export interface PlayerData {
   meditate: boolean;
   bow: boolean;
   prostrate?: boolean;
+  sit?: boolean;
   isMoving: boolean;
   nickname: string;
 }
@@ -119,6 +120,7 @@ class MultiplayerManager {
           existing.meditate = data.meditate;
           existing.bow = data.bow;
           existing.prostrate = !!data.prostrate;
+          existing.sit = !!data.sit;
           existing.isMoving = data.isMoving;
           existing.nickname = data.nickname || existing.nickname;
           existing.lastSeen = now;

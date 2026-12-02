@@ -11,7 +11,7 @@ class SoundManager {
   private chantGain: GainNode | null = null;
   private chantLoading: boolean = false;
   private chantStarted: boolean = false;
-  private lastTargetGain: number = 0.025;
+  private lastTargetGain: number = 0;
   private unlockListenersBound: boolean = false;
 
   private initCtx() {
@@ -126,46 +126,77 @@ class SoundManager {
     source.buffer = this.chantBuffer;
     source.loop = true;
 
-    // 배경음악처럼 부드럽고 따뜻하게 들리도록 로우패스 필터로 날카로운 고음을 다듬음
+    // 1. 날카로운 말소리 자음/고음역대를 부드럽게 다듬어 배경음처럼 녹아들고
+    //    브라우저 실시간 자막(음성인식 VAD)이 말소리로 오인식하는 현상을 최소화함
     const warmthFilter = this.ctx.createBiquadFilter();
     warmthFilter.type = 'lowpass';
-    warmthFilter.frequency.setValueAtTime(2200, this.ctx.currentTime);
+    warmthFilter.frequency.setValueAtTime(1450, this.ctx.currentTime);
+    warmthFilter.Q.setValueAtTime(0.5, this.ctx.currentTime);
 
-    const gain = this.ctx.createGain();
+    // 2. 법당 공간의 은은한 잔향(Reverb)을 더해 건조한 음성이 아닌 따뜻한 공간 울림으로 변환
+    const dryGain = this.ctx.createGain();
+    dryGain.gain.setValueAtTime(0.62, this.ctx.currentTime);
+
+    const delay1 = this.ctx.createDelay(0.5);
+    delay1.delayTime.setValueAtTime(0.075, this.ctx.currentTime);
+    const delay2 = this.ctx.createDelay(0.5);
+    delay2.delayTime.setValueAtTime(0.145, this.ctx.currentTime);
+
+    const fb1 = this.ctx.createGain();
+    fb1.gain.setValueAtTime(0.28, this.ctx.currentTime);
+    const fb2 = this.ctx.createGain();
+    fb2.gain.setValueAtTime(0.24, this.ctx.currentTime);
+
+    const wetGain = this.ctx.createGain();
+    wetGain.gain.setValueAtTime(0.42, this.ctx.currentTime);
+
+    const masterGain = this.ctx.createGain();
     const initialGain = this.isMuted ? 0 : this.lastTargetGain;
-    gain.gain.setValueAtTime(initialGain, this.ctx.currentTime);
+    masterGain.gain.setValueAtTime(initialGain, this.ctx.currentTime);
 
     source.connect(warmthFilter);
-    warmthFilter.connect(gain);
-    gain.connect(this.ctx.destination);
+    warmthFilter.connect(dryGain);
+    dryGain.connect(masterGain);
+
+    warmthFilter.connect(delay1);
+    delay1.connect(fb1);
+    fb1.connect(delay2);
+    delay2.connect(fb2);
+    fb2.connect(delay1);
+
+    delay1.connect(wetGain);
+    delay2.connect(wetGain);
+    wetGain.connect(masterGain);
+
+    masterGain.connect(this.ctx.destination);
 
     source.start(0);
     this.chantSource = source;
-    this.chantGain = gain;
+    this.chantGain = masterGain;
     this.chantStarted = true;
   }
 
-  // 캐릭터 위치에 따라 법당 내부 및 중앙 불단(x=0, z=-5.4) 거리에 비례하여 배경음 볼륨 조절
+  // 캐릭터 위치에 따라 법당 안쪽 깊숙이 들어올수록 진언 배경음이 은은하게 들리도록 조절
   public updateTempleChantSpatial(playerX: number, playerZ: number) {
     // 중앙 불단(수미단: x=0, z=-5.4)까지의 거리
     const distToAltar = Math.hypot(playerX - 0, playerZ - (-5.4));
-    // 법당 내부 여부 (x: -6.9 ~ 6.9, z: -6.9 ~ 6.4)
-    const isInsideHall = Math.abs(playerX) <= 6.9 && playerZ >= -6.9 && playerZ <= 6.4;
+    // 법당 내부 여부 (x: -6.8 ~ 6.8, z: -6.8 ~ 6.2)
+    const isInsideHall = Math.abs(playerX) <= 6.8 && playerZ >= -6.8 && playerZ <= 6.2;
 
-    // 소리가 너무 크지 않고 아주 은은한 배경음악처럼 들리도록 볼륨을 대폭 낮춤 (기존 0.22 -> 0.075)
-    const MAX_ALTAR_GAIN = 0.075; // 중앙 불단 바로 앞에서의 최대 볼륨 (잔잔한 배경음 수준)
-    const MIN_HALL_GAIN = 0.012;  // 법당 입구/뒤쪽에서의 아주 은은한 최소 볼륨
+    // 법당 문턱이나 외부에서는 완전히 무음이며, 법당 안쪽(불단 거리 8.4m 이내, z <= 3.0 부근)으로
+    // 더 깊숙이 들어가야 아주 작은 배경음으로 서서히 들리기 시작함
+    const HEAR_START_DIST = 8.4;  // 이 거리 안쪽부터 들리기 시작
+    const FULL_ALTAR_DIST = 1.6;  // 불단 바로 앞 최대 볼륨 지점
+    const MAX_ALTAR_GAIN = 0.04;  // 기존 0.075에서 약 절반으로 낮춘 아주 은은한 최대 볼륨
 
     let targetGain = 0;
 
-    if (isInsideHall) {
-      // 중앙 불단(거리 1.5m 이내)에 가까울수록 MAX_ALTAR_GAIN(0.075), 입구(거리 12m)로 갈수록 MIN_HALL_GAIN(0.012)
-      const closeness = Math.max(0, Math.min(1, (12.2 - distToAltar) / (12.2 - 1.5)));
-      targetGain = MIN_HALL_GAIN + Math.pow(closeness, 1.4) * (MAX_ALTAR_GAIN - MIN_HALL_GAIN);
-    } else if (distToAltar < 15.5) {
-      // 법당 문밖 앞마당 근처에서는 소리가 아주 작게 여운으로만 들리다가 멀어지면 완전히 사라짐
-      const outsideFade = Math.max(0, Math.min(1, (15.5 - distToAltar) / (15.5 - 11.8)));
-      targetGain = MIN_HALL_GAIN * 0.5 * Math.pow(outsideFade, 1.6);
+    if (isInsideHall && distToAltar < HEAR_START_DIST) {
+      const closeness = Math.max(
+        0,
+        Math.min(1, (HEAR_START_DIST - distToAltar) / (HEAR_START_DIST - FULL_ALTAR_DIST))
+      );
+      targetGain = Math.pow(closeness, 2.0) * MAX_ALTAR_GAIN;
     } else {
       targetGain = 0;
     }
@@ -174,7 +205,7 @@ class SoundManager {
 
     if (this.chantGain && this.ctx) {
       const effectiveGain = this.isMuted ? 0 : targetGain;
-      this.chantGain.gain.setTargetAtTime(effectiveGain, this.ctx.currentTime, 0.12);
+      this.chantGain.gain.setTargetAtTime(effectiveGain, this.ctx.currentTime, 0.14);
     }
   }
 

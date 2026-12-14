@@ -298,7 +298,7 @@ export const TempleDeck: React.FC = () => {
     return tex;
   }, []);
 
-  // 법당 중앙 단상(불단) 옆 벽면에 부착하는 '100일간 탐애중죄 금일참회 정진' 흰 바탕 안내문 고해상도 캔버스 텍스처
+  // 법당 중앙 단상(불단) 우측 옆 벽면에 부착하는 '100일간 사음중죄 금일참회 정진' 흰 바탕 안내문 고해상도 캔버스 텍스처
   const repentanceNoticeTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 1600;
@@ -320,25 +320,26 @@ export const TempleDeck: React.FC = () => {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // 3. 상단 메인 정진 안내 문구
+      // 3. 상단 메인 정진 안내 제목
       ctx.fillStyle = '#1c1917';
       ctx.font = "700 86px 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif";
-      ctx.fillText('100일간 탐애중죄', canvas.width / 2, 240);
-      ctx.fillText('금일참회 정진중입니다.', canvas.width / 2, 365);
+      ctx.fillText('100일간 사음중죄', canvas.width / 2, 235);
+      ctx.fillText('금일참회 정진중입니다.', canvas.width / 2, 358);
 
       // 중앙 구분 장식선
       ctx.strokeStyle = '#b45309';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(canvas.width / 2 - 220, 495);
-      ctx.lineTo(canvas.width / 2 + 220, 495);
+      ctx.moveTo(canvas.width / 2 - 220, 472);
+      ctx.lineTo(canvas.width / 2 + 220, 472);
       ctx.stroke();
 
-      // 4. 하단 진언 권선 문구
+      // 4. 하단 참회 발원 본문
       ctx.fillStyle = '#292524';
-      ctx.font = "600 68px 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif";
-      ctx.fillText('탐내고 집착하는 마음을 비우기 위해', canvas.width / 2, 640);
-      ctx.fillText('잠시 진언을 마음으로 따라해보세요', canvas.width / 2, 760);
+      ctx.font = "600 62px 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif";
+      ctx.fillText('당당하고 허락되지 않는 음행이', canvas.width / 2, 595);
+      ctx.fillText('우리 삶을 위태롭게 합니다.', canvas.width / 2, 695);
+      ctx.fillText('그 마음에서 벗어나길 발원합니다.', canvas.width / 2, 805);
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;

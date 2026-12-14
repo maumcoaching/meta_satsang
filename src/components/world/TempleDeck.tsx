@@ -348,6 +348,76 @@ export const TempleDeck: React.FC = () => {
     return tex;
   }, []);
 
+  // 법당 정면 상단 전통 목조 현판 '세존전' 고해상도 캔버스 텍스처
+  const sejonjeonPlaqueTexture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 420;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      // 1. 깊고 중후한 전통 흑칠/흑갈색 목판 바탕
+      const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      bg.addColorStop(0, '#231912');
+      bg.addColorStop(0.5, '#19110c');
+      bg.addColorStop(1, '#261b13');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 은은한 가로 나뭇결
+      for (let i = 0; i < 60; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 230, 190, 0.025)' : 'rgba(0, 0, 0, 0.12)';
+        ctx.fillRect(0, (i * 7) % canvas.height, canvas.width, 3);
+      }
+
+      // 2. 전통 금박 이중 테두리
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(20, 20, canvas.width - 40, canvas.height - 40);
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+
+      // 네 귀퉁이 전통 사찰 모서리 장식
+      const corners: [number, number][] = [
+        [52, 52],
+        [canvas.width - 52, 52],
+        [52, canvas.height - 52],
+        [canvas.width - 52, canvas.height - 52],
+      ];
+      ctx.fillStyle = '#eab308';
+      corners.forEach(([cx, cy]) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 3. 웅장한 금박 서예체 '세 존 전'
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = "700 205px 'Noto Serif KR', 'Gungsuh', 'Nanum Myeongjo', 'Batang', serif";
+
+      // 입체 음각 그림자
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillText('세   존   전', canvas.width / 2 + 5, canvas.height / 2 + 11);
+
+      // 찬란한 금박 그라데이션 글씨
+      const goldGrad = ctx.createLinearGradient(0, 100, 0, 320);
+      goldGrad.addColorStop(0, '#fef9c3');
+      goldGrad.addColorStop(0.42, '#facc15');
+      goldGrad.addColorStop(0.75, '#d97706');
+      goldGrad.addColorStop(1, '#fef08a');
+      ctx.fillStyle = goldGrad;
+      ctx.fillText('세   존   전', canvas.width / 2, canvas.height / 2 + 5);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 16;
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
   return (
     <group position={[0, 0, 0]}>
       {/* ===================================================================
@@ -606,20 +676,24 @@ export const TempleDeck: React.FC = () => {
           </mesh>
         </group>
 
-        {/* 법당 정면 상단 전통 목재 현판 (삿상선원 / 삿상명상 법당) */}
-        <group position={[0, 3.65, 0.2]}>
+        {/* 법당 정면 상단 전통 목재 현판 ('세존전') */}
+        <group
+          position={[0, 3.42, 0.24]}
+          rotation={[0.08, 0, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            sound.playSingingBowl();
+          }}
+        >
+          {/* 두툼한 전통 원목 현판 틀 */}
           <mesh castShadow>
-            <boxGeometry args={[2.2, 0.55, 0.08]} />
-            <meshStandardMaterial color="#1c1917" roughness={0.7} />
+            <boxGeometry args={[2.76, 0.88, 0.10]} />
+            <meshStandardMaterial color="#3b1d0d" roughness={0.65} />
           </mesh>
-          <mesh position={[0, 0, 0.045]}>
-            <planeGeometry args={[2.0, 0.45]} />
-            <meshBasicMaterial color="#3f2e18" />
-          </mesh>
-          {/* 현판 금박 테두리 */}
-          <mesh position={[0, 0, 0.05]}>
-            <boxGeometry args={[2.1, 0.48, 0.01]} />
-            <meshBasicMaterial color="#ca8a04" />
+          {/* 금박 '세존전' 현판 전면 */}
+          <mesh position={[0, 0, 0.055]}>
+            <planeGeometry args={[2.60, 0.76]} />
+            <meshBasicMaterial map={sejonjeonPlaqueTexture} />
           </mesh>
         </group>
       </group>

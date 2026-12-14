@@ -26,6 +26,7 @@ import {
   CAMPFIRE_SEATS,
   CampfireSeat,
 } from '../world/CampfireArea';
+import { SEOWON_PILLARS, SEOWON_PILLAR_RADIUS } from '../world/CircleDeck';
 
 // 지형 및 건축물 높이 감지 함수 (단상/불단, 반가사유상 좌대, 금강좌 기단 등은 올라갈 수 없도록 제외)
 function getGroundHeight(x: number, z: number): number {
@@ -767,12 +768,15 @@ export const Character: React.FC = () => {
       pushOutOfBox(position.current, -26.25, -21.75, 4.7, 5.65, 0.36);
       pushOutOfBox(position.current, -25.95, -22.05, 1.45, 2.3, 0.36);
 
-      // [F] 서원동산 둘레 8개 정원 등롱 충돌 처리
+      // [F] 서원동산 둘레 8개 정원 등롱 및 8개 파란 기둥 충돌 처리
       for (let i = 0; i < 8; i++) {
         const angle = (i / 8) * Math.PI * 2;
         const lx = -24 + Math.cos(angle) * 13.4;
         const lz = 12 + Math.sin(angle) * 13.4;
         pushOutOfCircle(position.current, lx, lz, 0.54);
+      }
+      for (const pillar of SEOWON_PILLARS) {
+        pushOutOfCircle(position.current, pillar.worldX, pillar.worldZ, SEOWON_PILLAR_RADIUS + 0.34);
       }
 
       // [G] 도량 내 소나무 줄기 8그루 충돌 처리

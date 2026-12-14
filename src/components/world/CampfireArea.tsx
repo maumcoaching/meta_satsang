@@ -671,16 +671,18 @@ export const CampfireArea: React.FC = () => {
         const startY = item.originY;
         const startZ = item.originZ;
 
-        const showX = item.originX + fwdX * 0.56;
+        const showX = item.originX + fwdX * 0.58;
         const showY = item.originY + 0.30;
-        const showZ = item.originZ + fwdZ * 0.56;
+        const showZ = item.originZ + fwdZ * 0.58;
 
         const fireX = CAMPFIRE_CENTER_X;
-        const fireY = 0.42;
+        const fireY = 0.48;
         const fireZ = CAMPFIRE_CENTER_Z;
 
-        // 카메라(캐릭터 등 뒤)에서 정방향으로 '짜증' 글씨가 또렷이 읽히는 Y축 각도
-        const displayRotY = item.facingRot + Math.PI;
+        // 오른쪽 어깨너머 시네마틱 카메라를 정면으로 마주보아 '짜증'/'자책' 글씨가 또렷이 읽히는 Y축 각도
+        const displayRotY = item.facingRot + Math.PI + 0.34;
+        // 모닥불 위 하이앵글 클로즈업 카메라 쪽으로 기울어져 글자와 타는 모습이 정면으로 잘 보이는 각도
+        const burnRotY = item.facingRot + Math.PI + 0.28;
 
         if (grp && mat) {
           if (t < 1.1) {
@@ -691,38 +693,38 @@ export const CampfireArea: React.FC = () => {
               THREE.MathUtils.lerp(startY, showY, p),
               THREE.MathUtils.lerp(startZ, showZ, p)
             );
-            grp.rotation.set(THREE.MathUtils.lerp(0.35, -0.08, p), displayRotY, Math.sin(t * 3) * 0.04);
-            const sc = THREE.MathUtils.lerp(0.14, 1.05, p);
+            grp.rotation.set(THREE.MathUtils.lerp(0.32, -0.14, p), displayRotY, Math.sin(t * 3) * 0.03);
+            const sc = THREE.MathUtils.lerp(0.14, 1.12, p);
             grp.scale.set(sc, sc, sc);
             mat.uniforms.uBurn.value = 0;
             mat.uniforms.uOpacity.value = Math.min(1, p * 2.0);
             if (flameMesh) flameMesh.visible = false;
           } else if (t < 2.7) {
-            // [2단계: 1.1~2.7초] 눈앞에서 '짜증' 글씨가 적힌 티슈를 또렷이 보여줌
-            const hoverY = Math.sin((t - 1.1) * 3.0) * 0.025;
+            // [2단계: 1.1~2.7초] 눈앞에서 '짜증'/'자책' 글씨가 적힌 티슈를 크고 또렷이 보여줌
+            const hoverY = Math.sin((t - 1.1) * 3.0) * 0.022;
             grp.position.set(showX, showY + hoverY, showZ);
-            grp.rotation.set(-0.08, displayRotY + Math.sin((t - 1.1) * 1.8) * 0.12, Math.sin(t * 2.5) * 0.03);
-            grp.scale.set(1.06, 1.06, 1.06);
+            grp.rotation.set(-0.14, displayRotY + Math.sin((t - 1.1) * 1.6) * 0.06, Math.sin(t * 2.5) * 0.025);
+            grp.scale.set(1.14, 1.14, 1.14);
             mat.uniforms.uBurn.value = 0;
             mat.uniforms.uOpacity.value = 1;
             if (flameMesh) flameMesh.visible = false;
           } else if (t < 4.3) {
             // [3단계: 2.7~4.3초] 부드러운 포물선을 그리며 모닥불 숯불 한가운데로 날아 들어감
             const p = THREE.MathUtils.smoothstep((t - 2.7) / 1.6, 0, 1);
-            const arcY = Math.sin(p * Math.PI) * 0.52;
-            const flutterX = Math.sin(p * Math.PI * 3.0) * 0.09 * (1 - p);
+            const arcY = Math.sin(p * Math.PI) * 0.46;
+            const flutterX = Math.sin(p * Math.PI * 3.0) * 0.07 * (1 - p);
             grp.position.set(
               THREE.MathUtils.lerp(showX, fireX, p) + flutterX,
               THREE.MathUtils.lerp(showY, fireY, p) + arcY,
               THREE.MathUtils.lerp(showZ, fireZ, p)
             );
-            // 숯불 위에 눕듯이 서서히 기울어짐
+            // 하이앵글 카메라에서 글자와 타는 표면이 정면으로 보이도록 약 52도(-0.92 rad) 기울임
             grp.rotation.set(
-              THREE.MathUtils.lerp(-0.08, -Math.PI / 2.35, p),
-              displayRotY + p * 0.45,
-              Math.sin(t * 5.0) * 0.12 * (1 - p * 0.5)
+              THREE.MathUtils.lerp(-0.14, -0.92, p),
+              THREE.MathUtils.lerp(displayRotY, burnRotY, p),
+              Math.sin(t * 5.0) * 0.09 * (1 - p * 0.6)
             );
-            const sc = THREE.MathUtils.lerp(1.06, 0.92, p);
+            const sc = THREE.MathUtils.lerp(1.14, 1.05, p);
             grp.scale.set(sc, sc, sc);
             mat.uniforms.uBurn.value = 0;
             mat.uniforms.uOpacity.value = 1;
@@ -730,9 +732,9 @@ export const CampfireArea: React.FC = () => {
           } else {
             // [4단계: 4.3~6.3초] 모닥불 숯 위에서 가장자리부터 불붙어 타서 재로 사라짐
             const p = Math.min(1, (t - 4.3) / 2.0);
-            grp.position.set(fireX, fireY + p * 0.08, fireZ);
-            grp.rotation.set(-Math.PI / 2.35, displayRotY + 0.45, 0);
-            const shrink = THREE.MathUtils.lerp(0.92, 0.68, p);
+            grp.position.set(fireX, fireY + p * 0.06, fireZ);
+            grp.rotation.set(-0.92, burnRotY, 0);
+            const shrink = THREE.MathUtils.lerp(1.05, 0.78, p);
             grp.scale.set(shrink, shrink, shrink);
 
             mat.uniforms.uBurn.value = p;

@@ -219,6 +219,8 @@ export const Character: React.FC = () => {
   const nearbySeatIdRef = useRef<number | null>(null);
   const activeSeatRef = useRef<CampfireSeat | null>(null);
   const watchCampfireTimerRef = useRef(0);
+  const burnCinematicElapsedRef = useRef(-1); // -1이면 비활성, 0~6.4초 동안 종이 태우기 시네마틱 앵글 작동
+  const camLookAtCurrentRef = useRef(new THREE.Vector3(0, 0.85, 34.5));
 
   const onCushionRef = useRef(false);
   const activeCushionPosRef = useRef<{ x: number; z: number } | null>(null);
@@ -266,6 +268,7 @@ export const Character: React.FC = () => {
     sharedControls.sit = false;
     activeSeatRef.current = null;
     watchCampfireTimerRef.current = 0;
+    burnCinematicElapsedRef.current = -1;
     setIsSitting(false);
   };
 
@@ -274,11 +277,12 @@ export const Character: React.FC = () => {
     const seat = activeSeatRef.current;
     const rot = seat ? seat.facingRot : currentRotation.current;
     const chestX = position.current.x + Math.sin(rot) * 0.22;
-    const chestY = 0.86;
+    const chestY = 0.88;
     const chestZ = position.current.z + Math.cos(rot) * 0.22;
 
     sound.playStep();
-    watchCampfireTimerRef.current = 5.5;
+    watchCampfireTimerRef.current = 0;
+    burnCinematicElapsedRef.current = 0; // 종이 글자와 모닥불 타는 모습이 잘 보이는 2단계 시네마틱 앵글 시작
     triggerBurnTissue({
       label,
       originX: chestX,
@@ -445,6 +449,7 @@ export const Character: React.FC = () => {
       sharedControls.sit = false;
       activeSeatRef.current = null;
       watchCampfireTimerRef.current = 0;
+      burnCinematicElapsedRef.current = -1;
       setIsSitting(false);
     }
     if (inputLength > 0.15 && tapdoriStageRef.current !== 'idle') {
@@ -1257,8 +1262,11 @@ export const Character: React.FC = () => {
 
     const camDistance = isPortrait ? 3.05 : 2.65;
     let targetCamX = position.current.x + Math.sin(camAngleX.current) * Math.cos(camAngleY.current) * camDistance;
-    const targetCamY = position.current.y + Math.sin(camAngleY.current) * camDistance + 0.96;
+    let targetCamY = position.current.y + Math.sin(camAngleY.current) * camDistance + 0.96;
     let targetCamZ = position.current.z + Math.cos(camAngleX.current) * Math.cos(camAngleY.current) * camDistance;
+    let targetLookX = position.current.x;
+    let targetLookY = position.current.y + 0.82;
+    let targetLookZ = position.current.z;
 
     // 법당 내부에 있을 때 카메라가 벽 바깥으로 빠져 벽이 시야를 가리지 않도록 실내 경계 내로 부드럽게 제한
     const isPlayerInHall =
@@ -1271,8 +1279,60 @@ export const Character: React.FC = () => {
       }
     }
 
-    camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), Math.min(1, delta * 8));
-    camera.lookAt(position.current.x, position.current.y + 0.82, position.current.z);
+    // 모닥불 종이 태우기 시네마틱 앵글: 종이 글자 클로즈업(0~2.7s) -> 모닥불 위 타는 모습 하이앵글 클로즈업(2.7~6.5s)
+    if (isDragging.current) {
+      burnCinematicElapsedRef.current = -1;
+    } else if (burnCinematicElapsedRef.current >= 0) {
+      burnCinematicElapsedRef.current += delta;
+      const bt = burnCinematicElapsedRef.current;
+
+      if (bt >= 6.5 || !sharedControls.sit) {
+        burnCinematicElapsedRef.current = -1;
+      } else {
+        const seat = activeSeatRef.current;
+        const rot = seat ? seat.facingRot : currentRotation.current;
+        const fwdX = Math.sin(rot);
+        const fwdZ = Math.cos(rot);
+        const rightX = -Math.cos(rot);
+        const rightZ = Math.sin(rot);
+
+        // 1단계 앵글: 캐릭터 오른쪽 어깨너머에서 종이 앞면 글자를 가림 없이 선명하게 비춤
+        const showX = position.current.x + fwdX * 0.78;
+        const showY = 1.18;
+        const showZ = position.current.z + fwdZ * 0.78;
+        const cam1X = position.current.x - fwdX * 1.15 + rightX * 0.92;
+        const cam1Y = 1.48;
+        const cam1Z = position.current.z - fwdZ * 1.15 + rightZ * 0.92;
+        const look1X = THREE.MathUtils.lerp(showX, CAMPFIRE_CENTER_X, 0.14);
+        const look1Y = 1.10;
+        const look1Z = THREE.MathUtils.lerp(showZ, CAMPFIRE_CENTER_Z, 0.14);
+
+        // 2단계 앵글: 모닥불 바로 위를 비스듬히 내려다보며 종이가 불붙어 타 사라지는 모습을 선명하게 클로즈업
+        const cam2X = CAMPFIRE_CENTER_X - fwdX * 1.65 + rightX * 0.55;
+        const cam2Y = 1.88;
+        const cam2Z = CAMPFIRE_CENTER_Z - fwdZ * 1.65 + rightZ * 0.55;
+        const look2X = CAMPFIRE_CENTER_X;
+        const look2Y = 0.44;
+        const look2Z = CAMPFIRE_CENTER_Z;
+
+        // 2.6초 ~ 4.1초 사이에 1단계(글자 보기) -> 2단계(불타는 모습 클로즈업)로 부드럽게 전환
+        const blend = THREE.MathUtils.smoothstep((bt - 2.6) / 1.5, 0, 1);
+        targetCamX = THREE.MathUtils.lerp(cam1X, cam2X, blend);
+        targetCamY = THREE.MathUtils.lerp(cam1Y, cam2Y, blend);
+        targetCamZ = THREE.MathUtils.lerp(cam1Z, cam2Z, blend);
+        targetLookX = THREE.MathUtils.lerp(look1X, look2X, blend);
+        targetLookY = THREE.MathUtils.lerp(look1Y, look2Y, blend);
+        targetLookZ = THREE.MathUtils.lerp(look1Z, look2Z, blend);
+      }
+    }
+
+    const camLerpRate = burnCinematicElapsedRef.current >= 0 ? 4.8 : 8.0;
+    camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), Math.min(1, delta * camLerpRate));
+    camLookAtCurrentRef.current.lerp(
+      new THREE.Vector3(targetLookX, targetLookY, targetLookZ),
+      Math.min(1, delta * (burnCinematicElapsedRef.current >= 0 ? 5.5 : 10.0))
+    );
+    camera.lookAt(camLookAtCurrentRef.current);
 
     // 6. 멀티플레이어 위치 및 상태 실시간 브로드캐스트
     multiplayer.broadcastState({

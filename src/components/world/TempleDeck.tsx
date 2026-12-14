@@ -337,7 +337,7 @@ export const TempleDeck: React.FC = () => {
       // 4. 하단 참회 발원 본문
       ctx.fillStyle = '#292524';
       ctx.font = "600 62px 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif";
-      ctx.fillText('당당하고 허락되지 않는 음행이', canvas.width / 2, 595);
+      ctx.fillText('부끄럽고 허락되지 않는 음행이', canvas.width / 2, 595);
       ctx.fillText('우리 삶을 위태롭게 합니다.', canvas.width / 2, 695);
       ctx.fillText('그 마음에서 벗어나길 발원합니다.', canvas.width / 2, 805);
     }

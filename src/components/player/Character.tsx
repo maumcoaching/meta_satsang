@@ -196,7 +196,7 @@ export const Character: React.FC = () => {
   const openEyesRef = useRef<THREE.Group>(null);
   const closedEyesRef = useRef<THREE.Group>(null);
 
-  const { camera, gl } = useThree();
+  const { camera, gl, size } = useThree();
 
   const BASE_BODY_Y = 0.66;
 
@@ -1211,8 +1211,16 @@ export const Character: React.FC = () => {
       closedEyesRef.current.visible = showClosedSmileEyes;
     }
 
-    // 5. 3인칭 추적 카메라 (등 뒤에서 앞으로 바라보는 정방향 시점)
-    const camDistance = 4.8;
+    // 5. 3인칭 추적 카메라 (PC 와이드/태블릿/모바일 세로·가로 화면 비율에 맞춰 FOV와 거리 자동 최적화)
+    const aspect = size.width / Math.max(1, size.height);
+    const isPortrait = aspect < 0.85;
+    const targetFov = isPortrait ? Math.min(64, 50 + (0.85 - aspect) * 32) : 50;
+    if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - targetFov) > 0.15) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, delta * 8));
+      camera.updateProjectionMatrix();
+    }
+
+    const camDistance = isPortrait ? 5.35 : 4.8;
     const targetCamX = position.current.x + Math.sin(camAngleX.current) * Math.cos(camAngleY.current) * camDistance;
     const targetCamY = position.current.y + Math.sin(camAngleY.current) * camDistance + 1.2;
     const targetCamZ = position.current.z + Math.cos(camAngleX.current) * Math.cos(camAngleY.current) * camDistance;
@@ -1331,7 +1339,17 @@ export const Character: React.FC = () => {
 
       {isSitting && (
         <Html position={[0, 1.68, 0]} center>
-          <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div
+            style={{
+              pointerEvents: 'auto',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexWrap: 'wrap',
+              gap: 7,
+              maxWidth: '88vw',
+            }}
+          >
             <button
               onClick={(e) => handleBurnEmotionTissue('짜증', e)}
               style={{

@@ -5,56 +5,31 @@ import { sound } from '../audio/SoundEffects';
 export const Joystick: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [knobPos, setKnobPos] = useState({ x: 0, y: 0 });
-  const [isTouched, setIsTouched] = useState(false);
-  const touchId = useRef<number | null>(null);
+  const [isActive, setIsActive] = useState(false);
+  const activePointerId = useRef<number | null>(null);
 
   const [isMeditating, setIsMeditating] = useState(false);
   const [isBowing, setIsBowing] = useState(false);
-
-  // 화면 크기 체크 (터치 환경 또는 모바일 화면일 때 강조)
-  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [isCompact, setIsCompact] = useState(false);
 
   useEffect(() => {
-    setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 850);
-
-    const onResize = () => {
-      setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 850);
+    const checkSize = () => {
+      const vw = window.visualViewport?.width || window.innerWidth;
+      const vh = window.visualViewport?.height || window.innerHeight;
+      setIsCompact(vw < 400 || vh < 480);
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    checkSize();
+    window.addEventListener('resize', checkSize);
+    window.visualViewport?.addEventListener('resize', checkSize);
+
+    return () => {
+      window.removeEventListener('resize', checkSize);
+      window.visualViewport?.removeEventListener('resize', checkSize);
+      // 조이스틱이 숨겨질 때 이동 입력이 남지 않도록 초기화
+      sharedControls.joystickX = 0;
+      sharedControls.joystickY = 0;
+    };
   }, []);
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    e.preventDefault();
-    const touch = e.changedTouches[0];
-    touchId.current = touch.identifier;
-    setIsTouched(true);
-    updateKnob(touch.clientX, touch.clientY);
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    e.preventDefault();
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === touchId.current) {
-        updateKnob(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
-        break;
-      }
-    }
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    e.preventDefault();
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === touchId.current) {
-        touchId.current = null;
-        setIsTouched(false);
-        setKnobPos({ x: 0, y: 0 });
-        sharedControls.joystickX = 0;
-        sharedControls.joystickY = 0;
-        break;
-      }
-    }
-  };
 
   const updateKnob = (clientX: number, clientY: number) => {
     if (!containerRef.current) return;
@@ -65,7 +40,7 @@ export const Joystick: React.FC = () => {
     const dx = clientX - centerX;
     const dy = clientY - centerY;
     const dist = Math.hypot(dx, dy);
-    const maxRadius = rect.width / 2 - 20;
+    const maxRadius = rect.width / 2 - (isCompact ? 18 : 22);
 
     let normX = dx;
     let normY = dy;
@@ -75,64 +50,124 @@ export const Joystick: React.FC = () => {
     }
 
     setKnobPos({ x: normX, y: normY });
-
-    // 입력 상태 전파 (-1 ~ 1 정규화)
     sharedControls.joystickX = normX / maxRadius;
-    sharedControls.joystickY = -(normY / maxRadius); // Y는 위가 전진(+1)
+    sharedControls.joystickY = -(normY / maxRadius); // 위쪽이 전진(+1)
   };
 
-  // 모바일이 아니어도 터치 지원 장치거나 화면이 작으면 표시
-  if (!isTouchDevice) return null;
+  const resetKnob = () => {
+    activePointerId.current = null;
+    setIsActive(false);
+    setKnobPos({ x: 0, y: 0 });
+    sharedControls.joystickX = 0;
+    sharedControls.joystickY = 0;
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (activePointerId.current !== null) return;
+    activePointerId.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unsupported
+    }
+    setIsActive(true);
+    updateKnob(e.clientX, e.clientY);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerId.current !== e.pointerId) return;
+    e.stopPropagation();
+    e.preventDefault();
+    updateKnob(e.clientX, e.clientY);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerId.current !== e.pointerId) return;
+    e.stopPropagation();
+    e.preventDefault();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    resetKnob();
+  };
+
+  const padSize = isCompact ? 104 : 122;
+  const knobSize = isCompact ? 44 : 52;
+  const btnSize = isCompact ? 50 : 56;
+  const edgeOffset = isCompact ? 14 : 20;
 
   return (
-    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 30 }}>
-      {/* 1. 좌측 하단 가상 조이스틱 */}
+    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 35 }}>
+      {/* 1. 좌측 하단 가상 이동 조이스틱 (터치 + 마우스 모두 지원, 노치/하단바 안전 여백 적용) */}
       <div
         ref={containerRef}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onLostPointerCapture={() => {
+          if (activePointerId.current !== null) resetKnob();
+        }}
+        aria-label="이동 조이스틱"
         style={{
           position: 'absolute',
-          bottom: 24,
-          left: 24,
-          width: 120,
-          height: 120,
+          bottom: `calc(env(safe-area-inset-bottom, 0px) + ${edgeOffset}px)`,
+          left: `calc(env(safe-area-inset-left, 0px) + ${edgeOffset}px)`,
+          width: padSize,
+          height: padSize,
           borderRadius: '50%',
-          backgroundColor: 'rgba(255, 255, 255, 0.22)',
+          backgroundColor: 'rgba(15, 23, 42, 0.44)',
           backdropFilter: 'blur(8px)',
-          border: '2px solid rgba(255, 255, 255, 0.4)',
+          border: '2px solid rgba(254, 243, 199, 0.72)',
+          boxShadow: '0 6px 20px rgba(0, 0, 0, 0.34), inset 0 0 12px rgba(255, 255, 255, 0.12)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           pointerEvents: 'auto',
           touchAction: 'none',
+          cursor: 'grab',
         }}
       >
+        {/* 4방향 가이드 화살표 */}
+        <span style={{ position: 'absolute', top: 6, fontSize: 10, color: 'rgba(254, 243, 199, 0.75)', pointerEvents: 'none' }}>▲</span>
+        <span style={{ position: 'absolute', bottom: 6, fontSize: 10, color: 'rgba(254, 243, 199, 0.75)', pointerEvents: 'none' }}>▼</span>
+        <span style={{ position: 'absolute', left: 8, fontSize: 10, color: 'rgba(254, 243, 199, 0.75)', pointerEvents: 'none' }}>◀</span>
+        <span style={{ position: 'absolute', right: 8, fontSize: 10, color: 'rgba(254, 243, 199, 0.75)', pointerEvents: 'none' }}>▶</span>
+
         {/* 중앙 노브 */}
         <div
           style={{
-            width: 52,
-            height: 52,
+            width: knobSize,
+            height: knobSize,
             borderRadius: '50%',
-            backgroundColor: isTouched ? '#f59e0b' : 'rgba(255, 255, 255, 0.85)',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+            background: isActive
+              ? 'radial-gradient(circle at 35% 35%, #fcd34d, #d97706)'
+              : 'radial-gradient(circle at 35% 35%, #ffffff, #e2e8f0)',
+            border: '2px solid rgba(255, 255, 255, 0.9)',
+            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)',
             transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
-            transition: isTouched ? 'none' : 'transform 0.15s ease-out',
+            transition: isActive ? 'none' : 'transform 0.15s ease-out',
+            pointerEvents: 'none',
           }}
         />
       </div>
 
-      {/* 2. 우측 하단 행동 버튼들 (합장, 좌선) */}
+      {/* 2. 우측 하단 행동 버튼들 (합장, 좌선 — 노치/하단바 안전 여백 적용) */}
       <div
+        onPointerDown={(e) => e.stopPropagation()}
         style={{
           position: 'absolute',
-          bottom: 24,
-          right: 20,
+          bottom: `calc(env(safe-area-inset-bottom, 0px) + ${edgeOffset}px)`,
+          right: `calc(env(safe-area-inset-right, 0px) + ${edgeOffset}px)`,
           display: 'flex',
           flexDirection: 'column',
-          gap: 12,
+          gap: isCompact ? 10 : 12,
           pointerEvents: 'auto',
         }}
       >
@@ -149,24 +184,25 @@ export const Joystick: React.FC = () => {
             }
           }}
           style={{
-            width: 56,
-            height: 56,
+            width: btnSize,
+            height: btnSize,
             borderRadius: '50%',
-            backgroundColor: isBowing ? '#991b1b' : 'rgba(255, 255, 255, 0.85)',
-            color: isBowing ? '#ffffff' : '#333333',
-            border: '2px solid rgba(255,255,255,0.6)',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
-            fontSize: 13,
-            fontWeight: 600,
+            backgroundColor: isBowing ? '#991b1b' : 'rgba(15, 23, 42, 0.62)',
+            color: '#fef3c7',
+            border: isBowing ? '2px solid #f59e0b' : '1.5px solid rgba(254, 243, 199, 0.65)',
+            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.34)',
+            fontSize: isCompact ? 11 : 12,
+            fontWeight: 700,
             cursor: 'pointer',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
+            lineHeight: 1.15,
           }}
         >
-          <span style={{ fontSize: 18 }}>🙏</span>
+          <span style={{ fontSize: isCompact ? 16 : 18 }}>🙏</span>
           <span>합장</span>
         </button>
 
@@ -183,24 +219,25 @@ export const Joystick: React.FC = () => {
             }
           }}
           style={{
-            width: 56,
-            height: 56,
+            width: btnSize,
+            height: btnSize,
             borderRadius: '50%',
-            backgroundColor: isMeditating ? '#d97706' : 'rgba(255, 255, 255, 0.85)',
-            color: isMeditating ? '#ffffff' : '#333333',
-            border: '2px solid rgba(255,255,255,0.6)',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
-            fontSize: 13,
-            fontWeight: 600,
+            backgroundColor: isMeditating ? '#b45309' : 'rgba(15, 23, 42, 0.62)',
+            color: '#fef3c7',
+            border: isMeditating ? '2px solid #fcd34d' : '1.5px solid rgba(254, 243, 199, 0.65)',
+            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.34)',
+            fontSize: isCompact ? 11 : 12,
+            fontWeight: 700,
             cursor: 'pointer',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
+            lineHeight: 1.15,
           }}
         >
-          <span style={{ fontSize: 18 }}>🧘</span>
+          <span style={{ fontSize: isCompact ? 16 : 18 }}>🧘</span>
           <span>좌선</span>
         </button>
       </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Volume2, VolumeX, Bell, HelpCircle, Sparkles, X } from 'lucide-react';
+import { Volume2, VolumeX, Bell, HelpCircle, Sparkles, X, Gamepad2 } from 'lucide-react';
 import { sound } from '../audio/SoundEffects';
 import { multiplayer } from '../multiplayer/MultiplayerService';
 import {
@@ -23,9 +23,16 @@ const ZEN_MESSAGES = [
 interface OverlayUIProps {
   hasStarted: boolean;
   onStart: () => void;
+  showMovePad: boolean;
+  onToggleMovePad: () => void;
 }
 
-export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => {
+export const OverlayUI: React.FC<OverlayUIProps> = ({
+  hasStarted,
+  onStart,
+  showMovePad,
+  onToggleMovePad,
+}) => {
   const [nickname, setNickname] = useState(() => multiplayer.getNickname());
   const [showNicknameModal, setShowNicknameModal] = useState(false);
   const [nicknameInput, setNicknameInput] = useState('');
@@ -38,15 +45,22 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
   const [inStreamZone, setInStreamZone] = useState(false);
   const [showStreamGuide, setShowStreamGuide] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [isShortScreen, setIsShortScreen] = useState(false);
+  const [isNarrowScreen, setIsNarrowScreen] = useState(false);
 
   useEffect(() => {
-    const checkMobile = () => {
+    const checkViewport = () => {
+      const vw = window.visualViewport?.width || window.innerWidth;
+      const vh = window.visualViewport?.height || window.innerHeight;
       const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-      const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-      setIsMobile(isCoarsePointer || isMobileUA || window.innerWidth < 850);
+      const isMobileUA = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent);
+      setIsMobile(isCoarsePointer || isMobileUA || vw < 900 || vh < 520);
+      setIsShortScreen(vh < 540);
+      setIsNarrowScreen(vw < 430);
     };
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
+    checkViewport();
+    window.addEventListener('resize', checkViewport);
+    window.visualViewport?.addEventListener('resize', checkViewport);
 
     // 닉네임 실시간 연동 및 멀티플레이어 접속자 수 구독
     const unsubNick = multiplayer.subscribeNickname((nextName) => {
@@ -80,7 +94,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
     sound.startAmbientChimes();
 
     return () => {
-      window.removeEventListener('resize', checkMobile);
+      window.removeEventListener('resize', checkViewport);
+      window.visualViewport?.removeEventListener('resize', checkViewport);
       unsubNick();
       unsub();
       unsubTour();
@@ -139,8 +154,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
   };
 
   return (
-    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 40 }}>
-      {/* 0. 첫 시작 화면: "바로시작", "둘러보기", "호칭입력" 버튼 */}
+    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+      {/* 0. 첫 시작 화면: "바로시작", "둘러보기", "호칭입력" 버튼 (세로/가로/소형 폰 모두 맞춤) */}
       {!hasStarted && (
         <div
           style={{
@@ -152,21 +167,24 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: 20,
+            padding: 'max(14px, env(safe-area-inset-top, 14px)) 16px max(14px, env(safe-area-inset-bottom, 14px))',
             pointerEvents: 'auto',
             zIndex: 50,
+            overflowY: 'auto',
           }}
         >
           <div
             style={{
               width: '100%',
-              maxWidth: 360,
-              backgroundColor: 'rgba(28, 25, 23, 0.82)',
+              maxWidth: isShortScreen ? 420 : 360,
+              maxHeight: '100%',
+              overflowY: 'auto',
+              backgroundColor: 'rgba(28, 25, 23, 0.84)',
               backdropFilter: 'blur(14px)',
-              borderRadius: 28,
+              borderRadius: isShortScreen ? 20 : 28,
               border: '1.5px solid rgba(245, 158, 11, 0.45)',
               boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5)',
-              padding: '32px 26px 28px',
+              padding: isShortScreen ? '18px 20px' : '28px 24px 24px',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -174,12 +192,14 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
               color: '#fafaf9',
             }}
           >
-            <span style={{ fontSize: 42, lineHeight: 1, marginBottom: 10 }}>🪷</span>
+            <span style={{ fontSize: isShortScreen ? 28 : 40, lineHeight: 1, marginBottom: isShortScreen ? 6 : 10 }}>
+              🪷
+            </span>
             <h1
               style={{
                 margin: 0,
                 fontFamily: "'Noto Serif KR', serif",
-                fontSize: 26,
+                fontSize: isShortScreen ? 21 : 26,
                 fontWeight: 700,
                 letterSpacing: 3,
                 color: '#fef3c7',
@@ -188,26 +208,29 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             >
               삿상명상
             </h1>
-            <p
-              style={{
-                margin: '8px 0 18px',
-                fontSize: 13,
-                color: '#d6d3d1',
-                letterSpacing: 0.5,
-              }}
-            >
-              고요한 산사 3D 명상 도량
-            </p>
+            {!isShortScreen && (
+              <p
+                style={{
+                  margin: '8px 0 16px',
+                  fontSize: 13,
+                  color: '#d6d3d1',
+                  letterSpacing: 0.5,
+                }}
+              >
+                고요한 산사 3D 명상 도량
+              </p>
+            )}
 
             {/* 현재 설정된 호칭 배지 */}
             <div
               style={{
-                marginBottom: 22,
-                padding: '6px 14px',
+                marginTop: isShortScreen ? 8 : 0,
+                marginBottom: isShortScreen ? 12 : 20,
+                padding: '5px 14px',
                 borderRadius: 999,
                 backgroundColor: 'rgba(255, 255, 255, 0.09)',
                 border: '1px solid rgba(254, 243, 199, 0.28)',
-                fontSize: 13,
+                fontSize: isShortScreen ? 12 : 13,
                 color: '#fde68a',
               }}
             >
@@ -215,18 +238,25 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             </div>
 
             {/* 3개 메인 버튼: 바로시작 / 둘러보기 / 호칭입력 */}
-            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div
+              style={{
+                width: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: isShortScreen ? 8 : 11,
+              }}
+            >
               <button
                 onClick={handleQuickStart}
                 style={{
                   width: '100%',
-                  padding: '14px 20px',
-                  borderRadius: 16,
+                  padding: isShortScreen ? '10px 16px' : '14px 20px',
+                  borderRadius: 14,
                   background: 'linear-gradient(135deg, #b45309 0%, #78350f 100%)',
                   color: '#fef3c7',
                   border: '1.5px solid #f59e0b',
                   boxShadow: '0 6px 20px rgba(180, 83, 9, 0.38)',
-                  fontSize: 17,
+                  fontSize: isShortScreen ? 15 : 17,
                   fontWeight: 700,
                   fontFamily: "'Noto Serif KR', serif",
                   letterSpacing: 2,
@@ -240,13 +270,13 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
                 onClick={handleStartTour}
                 style={{
                   width: '100%',
-                  padding: '13px 20px',
-                  borderRadius: 16,
+                  padding: isShortScreen ? '9px 16px' : '12px 20px',
+                  borderRadius: 14,
                   background: 'linear-gradient(135deg, #115e59 0%, #134e4a 100%)',
                   color: '#f0fdfa',
                   border: '1.5px solid rgba(45, 212, 191, 0.65)',
                   boxShadow: '0 6px 18px rgba(17, 94, 89, 0.32)',
-                  fontSize: 16,
+                  fontSize: isShortScreen ? 15 : 16,
                   fontWeight: 700,
                   fontFamily: "'Noto Serif KR', serif",
                   letterSpacing: 2,
@@ -254,7 +284,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  gap: 3,
+                  gap: 2,
                 }}
               >
                 <span>둘러보기</span>
@@ -267,12 +297,12 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
                 onClick={handleOpenNicknameModal}
                 style={{
                   width: '100%',
-                  padding: '13px 20px',
-                  borderRadius: 16,
+                  padding: isShortScreen ? '10px 16px' : '12px 20px',
+                  borderRadius: 14,
                   backgroundColor: 'rgba(255, 255, 255, 0.12)',
                   color: '#f8fafc',
                   border: '1.5px solid rgba(255, 255, 255, 0.35)',
-                  fontSize: 16,
+                  fontSize: isShortScreen ? 15 : 16,
                   fontWeight: 600,
                   fontFamily: "'Noto Serif KR', serif",
                   letterSpacing: 2,
@@ -286,7 +316,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
         </div>
       )}
 
-      {/* 1. 상단 헤더 바 (입장 후 표시) */}
+      {/* 1. 상단 헤더 바 (입장 후 표시, 노치/세이프에어리어 및 소형 폰 대응) */}
       {hasStarted && (
       <header
         style={{
@@ -294,46 +324,56 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
           top: 0,
           left: 0,
           right: 0,
-          padding: '16px 20px',
+          paddingTop: `calc(env(safe-area-inset-top, 0px) + ${isNarrowScreen ? 10 : 14}px)`,
+          paddingLeft: `calc(env(safe-area-inset-left, 0px) + ${isNarrowScreen ? 12 : 18}px)`,
+          paddingRight: `calc(env(safe-area-inset-right, 0px) + ${isNarrowScreen ? 12 : 18}px)`,
+          paddingBottom: 10,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: 'linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 100%)',
+          gap: 8,
+          background: 'linear-gradient(to bottom, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0) 100%)',
+          zIndex: 25,
         }}
       >
         {/* 좌측 타이틀 & 사용자 닉네임 */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <span style={{ fontSize: 20 }}>🪷</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: isNarrowScreen ? 17 : 20 }}>🪷</span>
             <h1
               style={{
-                fontSize: 16,
+                fontSize: isNarrowScreen ? 14 : 16,
                 fontWeight: 600,
                 color: '#ffffff',
-                letterSpacing: 1.5,
+                letterSpacing: 1.2,
                 textShadow: '0 2px 8px rgba(0,0,0,0.4)',
                 fontFamily: "'Noto Serif KR', serif",
+                whiteSpace: 'nowrap',
               }}
             >
               삿상명상
             </h1>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, pointerEvents: 'auto' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, pointerEvents: 'auto' }}>
             <span
               style={{
-                width: 8,
-                height: 8,
+                width: 7,
+                height: 7,
                 borderRadius: '50%',
                 backgroundColor: '#4ade80',
                 display: 'inline-block',
+                flexShrink: 0,
                 boxShadow: '0 0 8px #4ade80',
               }}
             />
             <span
               style={{
-                fontSize: 11,
+                fontSize: isNarrowScreen ? 10 : 11,
                 color: '#e2e8f0',
                 textShadow: '0 1px 4px rgba(0,0,0,0.5)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
             >
               <button
@@ -344,7 +384,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
                   border: 'none',
                   padding: 0,
                   color: '#ffffff',
-                  fontSize: 11,
+                  fontSize: isNarrowScreen ? 10 : 11,
                   fontWeight: 700,
                   cursor: 'pointer',
                   textDecoration: 'underline',
@@ -353,19 +393,41 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
               >
                 {nickname}
               </button>
-              {' '}· 함께하는 이: <strong>{onlineCount}명</strong>
+              {' '}· <strong>{onlineCount}명</strong>
             </span>
           </div>
         </div>
 
         {/* 우측 퀵 컨트롤 버튼들 */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isNarrowScreen ? 5 : 8, pointerEvents: 'auto', flexShrink: 0 }}>
+          {/* 이동 조이스틱(패드) 표시/숨김 토글 버튼 — 어떤 기기에서도 움직이는 버튼을 켜고 끌 수 있음 */}
+          <button
+            onClick={onToggleMovePad}
+            title={showMovePad ? '화면 이동 버튼 숨기기' : '화면 이동 버튼 보이기'}
+            style={{
+              width: isNarrowScreen ? 34 : 38,
+              height: isNarrowScreen ? 34 : 38,
+              borderRadius: '50%',
+              backgroundColor: showMovePad ? 'rgba(245, 158, 11, 0.92)' : 'rgba(255, 255, 255, 0.88)',
+              border: 'none',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: showMovePad ? '#ffffff' : '#334155',
+            }}
+          >
+            <Gamepad2 size={isNarrowScreen ? 16 : 18} />
+          </button>
+
           {/* 범종 / 싱잉볼 버튼 */}
           <button
             onClick={handleBellClick}
             title="풍경/종소리 울리기"
             style={{
-              padding: '8px 12px',
+              width: isNarrowScreen ? 34 : 38,
+              height: isNarrowScreen ? 34 : 38,
               borderRadius: '50%',
               backgroundColor: 'rgba(255, 255, 255, 0.88)',
               border: 'none',
@@ -377,7 +439,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
               color: '#b45309',
             }}
           >
-            <Bell size={18} />
+            <Bell size={isNarrowScreen ? 16 : 18} />
           </button>
 
           {/* 오늘의 화두 (명상 메시지) */}
@@ -385,7 +447,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             onClick={handleOpenWisdom}
             title="오늘의 화두 보기"
             style={{
-              padding: '8px 12px',
+              width: isNarrowScreen ? 34 : 38,
+              height: isNarrowScreen ? 34 : 38,
               borderRadius: '50%',
               backgroundColor: 'rgba(255, 255, 255, 0.88)',
               border: 'none',
@@ -397,7 +460,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
               color: '#9333ea',
             }}
           >
-            <Sparkles size={18} />
+            <Sparkles size={isNarrowScreen ? 16 : 18} />
           </button>
 
           {/* 소리 토글 버튼 */}
@@ -405,7 +468,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             onClick={handleToggleSound}
             title={isMuted ? '음소거 해제' : '음소거'}
             style={{
-              padding: '8px 12px',
+              width: isNarrowScreen ? 34 : 38,
+              height: isNarrowScreen ? 34 : 38,
               borderRadius: '50%',
               backgroundColor: 'rgba(255, 255, 255, 0.88)',
               border: 'none',
@@ -417,7 +481,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
               color: isMuted ? '#ef4444' : '#1e293b',
             }}
           >
-            {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            {isMuted ? <VolumeX size={isNarrowScreen ? 16 : 18} /> : <Volume2 size={isNarrowScreen ? 16 : 18} />}
           </button>
 
           {/* 도움말 버튼 */}
@@ -425,7 +489,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             onClick={() => setShowHelp(true)}
             title="도움말 및 조작법"
             style={{
-              padding: '8px 12px',
+              width: isNarrowScreen ? 34 : 38,
+              height: isNarrowScreen ? 34 : 38,
               borderRadius: '50%',
               backgroundColor: 'rgba(255, 255, 255, 0.88)',
               border: 'none',
@@ -437,7 +502,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
               color: '#334155',
             }}
           >
-            <HelpCircle size={18} />
+            <HelpCircle size={isNarrowScreen ? 16 : 18} />
           </button>
         </div>
       </header>
@@ -448,23 +513,25 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
         <div
           style={{
             position: 'absolute',
-            top: 74,
+            top: `calc(env(safe-area-inset-top, 0px) + ${isNarrowScreen ? 60 : 68}px)`,
             left: '50%',
             transform: 'translateX(-50%)',
-            padding: '8px 14px 8px 18px',
+            maxWidth: 'calc(100% - 24px)',
+            padding: '7px 12px 7px 14px',
             borderRadius: 999,
-            backgroundColor: 'rgba(15, 23, 42, 0.78)',
+            backgroundColor: 'rgba(15, 23, 42, 0.82)',
             backdropFilter: 'blur(10px)',
             border: '1px solid rgba(45, 212, 191, 0.5)',
             boxShadow: '0 6px 20px rgba(0,0,0,0.32)',
             color: '#f0fdfa',
-            fontSize: 13,
+            fontSize: isNarrowScreen ? 11 : 13,
             fontFamily: "'Noto Serif KR', serif",
             display: 'flex',
             alignItems: 'center',
-            gap: 12,
+            gap: 10,
             whiteSpace: 'nowrap',
             pointerEvents: 'auto',
+            zIndex: 26,
           }}
         >
           <span>🚶 둘러보기 · <strong>{tourStatus.label}</strong></span>
@@ -487,7 +554,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
       )}
 
       {/* 2. 하단 조작 가이드 안내 (입장 후 컴퓨터 전용 — 휴대폰에서는 표시하지 않음) */}
-      {hasStarted && !isMobile && (
+      {hasStarted && !isMobile && !showMovePad && (
         <footer
           style={{
             position: 'absolute',
@@ -506,6 +573,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             alignItems: 'center',
             boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
             whiteSpace: 'nowrap',
+            zIndex: 25,
           }}
         >
           <span>
@@ -526,29 +594,41 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
         </footer>
       )}
 
-      {/* 2-B. 개천 다리 상류 양쪽 3m 구역 진입 시: 설명서는 3초 후 사라지고 '분노' / '두려움' 버튼만 남음 */}
+      {/* 2-B. 개천 다리 상류 양쪽 3m 구역 진입 시: 모바일에서는 상단에 띄워 하단 조이스틱과 겹치지 않게 배치 */}
       {hasStarted && !tourStatus.active && inStreamZone && (
         <div
           style={{
             position: 'absolute',
-            top: showStreamGuide ? 82 : 'auto',
-            bottom: 92,
-            left: 24,
-            width: 'calc(46vw)',
-            minWidth: 300,
-            maxWidth: 580,
-            backgroundColor: showStreamGuide ? 'rgba(28, 25, 23, 0.86)' : 'rgba(28, 25, 23, 0.72)',
+            ...(isMobile
+              ? {
+                  top: `calc(env(safe-area-inset-top, 0px) + 66px)`,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  width: 'calc(100% - 28px)',
+                  maxWidth: 420,
+                  maxHeight: showStreamGuide ? '52%' : 'auto',
+                }
+              : {
+                  top: showStreamGuide ? 82 : 'auto',
+                  bottom: 92,
+                  left: 24,
+                  width: '44vw',
+                  minWidth: 320,
+                  maxWidth: 520,
+                }),
+            backgroundColor: showStreamGuide ? 'rgba(28, 25, 23, 0.86)' : 'rgba(28, 25, 23, 0.76)',
             backdropFilter: 'blur(12px)',
-            borderRadius: 24,
+            borderRadius: isMobile ? 18 : 24,
             border: '1.5px solid rgba(245, 158, 11, 0.45)',
-            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)',
-            padding: showStreamGuide ? '28px 26px' : '16px 20px',
+            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.42)',
+            padding: showStreamGuide ? (isMobile ? '16px 18px' : '24px 24px') : (isMobile ? '12px 14px' : '16px 20px'),
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
             pointerEvents: 'auto',
             color: '#fafaf9',
             transition: 'all 0.35s ease',
+            zIndex: 28,
           }}
         >
           {/* 상단 제목 및 설명 본문 영역 (진입 후 3초 동안만 표시되고 사라짐) */}
@@ -681,7 +761,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             alignItems: 'center',
             justifyContent: 'center',
             pointerEvents: 'auto',
-            padding: 24,
+            padding: 20,
+            zIndex: 60,
           }}
           onClick={() => setShowWisdom(false)}
         >
@@ -689,9 +770,11 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             style={{
               maxWidth: 440,
               width: '100%',
+              maxHeight: '100%',
+              overflowY: 'auto',
               backgroundColor: '#fafaf9',
               borderRadius: 20,
-              padding: '32px 28px',
+              padding: '28px 24px',
               textAlign: 'center',
               boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
               position: 'relative',
@@ -752,7 +835,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             alignItems: 'center',
             justifyContent: 'center',
             pointerEvents: 'auto',
-            padding: 24,
+            padding: 20,
+            zIndex: 60,
           }}
           onClick={() => setShowHelp(false)}
         >
@@ -760,9 +844,11 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({ hasStarted, onStart }) => 
             style={{
               maxWidth: 480,
               width: '100%',
+              maxHeight: '100%',
+              overflowY: 'auto',
               backgroundColor: '#ffffff',
               borderRadius: 20,
-              padding: '28px 24px',
+              padding: '24px 20px',
               boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
               position: 'relative',
             }}

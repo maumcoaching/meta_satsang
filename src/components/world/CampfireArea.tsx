@@ -576,23 +576,7 @@ export const CampfireArea: React.FC = () => {
     };
   }, []);
 
-  // 6. 회향교 동쪽 출구에서 모닥불 쉼터로 이어지는 연결 디딤돌
-  const entryStones = useMemo(() => {
-    const bridgeEastX = getStreamCenterX(BRIDGE_Z) + BRIDGE_HALF_LENGTH; // ~17.74
-    const stones: { x: number; z: number; scale: number; rot: number }[] = [];
-    for (let i = 0; i < 3; i++) {
-      const t = (i + 0.5) / 3;
-      stones.push({
-        x: THREE.MathUtils.lerp(bridgeEastX + 0.3, CAMPFIRE_CENTER_X - 4.0, t),
-        z: CAMPFIRE_CENTER_Z + Math.sin(i * 1.6) * 0.18,
-        scale: 0.62 + (i % 2) * 0.1,
-        rot: i * 0.65,
-      });
-    }
-    return stones;
-  }, []);
-
-  // 7. 자연스러운 큰 나무 둥치 의자 6개 각각의 자연 변형 파라미터
+  // 6. 자연스러운 큰 나무 둥치 의자 6개 각각의 자연 변형 파라미터
   const stumpConfigs = useMemo(() => {
     return CAMPFIRE_SEATS.map((seat, idx) => ({
       seat,
@@ -796,22 +780,7 @@ export const CampfireArea: React.FC = () => {
 
   return (
     <group>
-      {/* 0. 회향교 동쪽 출구에서 모닥불 쉼터로 이어지는 디딤돌 */}
-      {entryStones.map((st, idx) => (
-        <mesh
-          key={idx}
-          position={[st.x, 0.035, st.z]}
-          rotation={[0, st.rot, 0]}
-          scale={[st.scale, 1, st.scale * 0.82]}
-          receiveShadow
-          castShadow
-        >
-          <cylinderGeometry args={[0.38, 0.42, 0.07, 10]} />
-          <meshStandardMaterial color="#9ca3af" roughness={0.92} />
-        </mesh>
-      ))}
-
-      {/* 0-B. 가슴에서 나와 '짜증'/'자책'을 보여주고 모닥불 안으로 들어가 타 사라지는 3D 티슈 */}
+      {/* 0. 가슴에서 나와 '짜증'/'자책'을 보여주고 모닥불 안으로 들어가 타 사라지는 3D 티슈 */}
       {tissues.map((item) => {
         let mat = tissueMatRefs.current.get(item.id);
         if (!mat) {

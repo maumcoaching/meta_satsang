@@ -440,19 +440,6 @@ export const CircleDeck: React.FC<Props> = ({
     return tex;
   }, []);
 
-  // 1. 연못에서 원형 데크 입구로 이어지는 부드러운 디딤돌 돌길
-  const pathStones = useMemo(() => {
-    const stones: [number, number, number][] = [];
-    const count = 9;
-    for (let i = 0; i < count; i++) {
-      const t = i / (count - 1);
-      const x = THREE.MathUtils.lerp(-9.8, -14.2, t) + Math.sin(t * Math.PI) * 0.4;
-      const z = THREE.MathUtils.lerp(4.8, 9.8, t);
-      stones.push([x, 0.04, z]);
-    }
-    return stones;
-  }, []);
-
   // 2. 데크 둘레를 따라 은은하게 밝히는 낮은 원목 정원등 (8개)
   const lanterns = useMemo(() => {
     const list: [number, number][] = [];
@@ -802,22 +789,6 @@ export const CircleDeck: React.FC<Props> = ({
 
       {/* 6. 서원동산 중앙 금동미륵보살반가사유상 3D 조각상 (금강좌를 등지고 남쪽 정면을 바라봄) */}
       <MaitreyaStatue position={[0, deckHeight, 0]} rotation={[0, 0, 0]} />
-
-      {/* 7. 연못에서 데크로 이어지는 자연스러운 돌길 */}
-      <group position={[-centerX, -centerY, -centerZ]}>
-        {pathStones.map(([sx, sy, sz], idx) => (
-          <mesh
-            key={idx}
-            position={[sx, sy, sz]}
-            rotation={[-Math.PI / 2, 0, idx * 0.4]}
-            receiveShadow
-            castShadow
-          >
-            <cylinderGeometry args={[0.42, 0.48, 0.08, 12]} />
-            <meshStandardMaterial color="#94a3b8" roughness={0.9} />
-          </mesh>
-        ))}
-      </group>
     </group>
   );
 };

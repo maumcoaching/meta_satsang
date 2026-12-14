@@ -50,18 +50,10 @@ function getGroundHeight(x: number, z: number): number {
   if (Math.abs(x) <= 2.5 && z >= 6.3 && z <= 7.6) {
     return 0.22;
   }
-  // 3. 디딤돌 돌길 (디딤돌 높이: 0.05)
-  if (Math.abs(x) <= 0.8 && z >= 7.6 && z <= 16.0) {
-    return 0.05;
-  }
-  // 4. 서원동산 대형 원형 데크 - 서원동산 (중심: x=-24, z=12, 반경: 14m, 높이: 0.18)
+  // 3. 서원동산 대형 원형 데크 - 서원동산 (중심: x=-24, z=12, 반경: 14m, 높이: 0.18)
   const distToCircleDeck = Math.hypot(x - (-24), z - 12);
   if (distToCircleDeck <= 14.1) {
     return 0.18; // 서원동산 원목 데크 바닥
-  }
-  // 5. 연못에서 원형 데크로 이어지는 연결 디딤돌
-  if (x >= -15.0 && x <= -9.0 && z >= 4.0 && z <= 10.5) {
-    return 0.05;
   }
   return 0.0;
 }
@@ -116,7 +108,7 @@ const TEMPLE_PILLARS: [number, number][] = [
 ];
 
 const PINE_TREE_COLLIDERS: { x: number; z: number; r: number }[] = [
-  { x: -9, z: -5, r: 0.85 },
+  { x: -10.5, z: -9.5, r: 0.85 },
   { x: -12, z: 2, r: 0.78 },
   { x: -8, z: 8, r: 0.82 },
   { x: 9, z: -6, r: 0.88 },
@@ -752,8 +744,8 @@ export const Character: React.FC = () => {
         }
       }
 
-      // 연못(중심: x=-7, z=4, 반경 3.95m — 테두리 자연석 바위 포함) 물속 및 바위 겹침 차단
-      pushOutOfCircle(position.current, -7, 4, 3.95);
+      // 연못(중심: x=-11.2, z=-3.0, 반경 3.95m — 테두리 자연석 바위 포함) 물속 및 바위 겹침 차단
+      pushOutOfCircle(position.current, -11.2, -3.0, 3.95);
 
       // [A] 법당 내부 수미단(불단 단상: 중심 x=0, z=-5.6, 폭 5.5m, 깊이 1.55m) 올라가기 및 겹침 차단
       pushOutOfBox(position.current, -2.75, 2.75, -6.4, -4.82, 0.36);

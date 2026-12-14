@@ -1,7 +1,15 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { MaitreyaStatue } from './MaitreyaStatue';
+import {
+  WishLanternItem,
+  subscribeWishLanterns,
+  openWishViewer,
+  sharedControls,
+} from '../player/usePlayerControls';
+import { sound } from '../audio/SoundEffects';
 
 interface Props {
   position?: [number, number, number];
@@ -10,9 +18,11 @@ interface Props {
 
 export const SEOWON_CENTER_X = -24;
 export const SEOWON_CENTER_Z = 12;
+export const SEOWON_DECK_HEIGHT = 0.18;
 export const SEOWON_PILLAR_RING_RADIUS = 12.6; // 금강좌 뒤쪽까지 넉넉히 감싸는 팔각형 기둥 반경
 export const SEOWON_PILLAR_HEIGHT = 3.0;       // 기둥 높이 3m
 export const SEOWON_PILLAR_RADIUS = 0.15;      // 기둥 지름 0.3m (반지름 0.15m)
+export const SEOWON_PILLAR_GRASS_RADIUS = 1.0; // 파란 기둥 지름 2m 잔디 (반지름 1.0m)
 
 // 서원동산 8개 파란 기둥의 로컬/월드 좌표 (22.5도 오프셋으로 기존 등롱과 겹치지 않고 남쪽/동쪽 통로가 시원하게 열림)
 export const SEOWON_PILLARS = Array.from({ length: 8 }, (_, i) => {
@@ -29,7 +39,9 @@ export const SEOWON_PILLARS = Array.from({ length: 8 }, (_, i) => {
   };
 });
 
-interface LanternPlacement {
+export interface LanternPlacement {
+  index: number;
+  spanIndex: number;
   x: number;
   y: number;
   z: number;
@@ -37,26 +49,323 @@ interface LanternPlacement {
   phase: number;
 }
 
+// 8개 파란 기둥 사이 0.5m 간격 연등 144개의 결정적(Deterministic) 배치 좌표 계산
+const PALETTE_HEX = ['#f472b6', '#facc15', '#fb923c', '#4ade80', '#fef3c7', '#60a5fa'];
+
+export const SEOWON_LANTERN_PLACEMENTS: LanternPlacement[] = (() => {
+  const placements: LanternPlacement[] = [];
+  const paletteColors = PALETTE_HEX.map((hex) => new THREE.Color(hex));
+  const attachY = SEOWON_DECK_HEIGHT + SEOWON_PILLAR_HEIGHT - 0.14;
+  const sag = 0.28;
+  const spacing = 0.5;
+  let globalIdx = 0;
+
+  for (let i = 0; i < SEOWON_PILLARS.length; i++) {
+    const p1 = SEOWON_PILLARS[i];
+    const p2 = SEOWON_PILLARS[(i + 1) % SEOWON_PILLARS.length];
+    const start = new THREE.Vector3(p1.localX, attachY, p1.localZ);
+    const end = new THREE.Vector3(p2.localX, attachY, p2.localZ);
+    const spanLen = start.distanceTo(end);
+
+    const usableLen = spanLen - 0.85;
+    const count = Math.floor(usableLen / spacing) + 1;
+    const totalSpanForLanterns = (count - 1) * spacing;
+    const startDist = (spanLen - totalSpanForLanterns) / 2;
+
+    for (let k = 0; k < count; k++) {
+      const dist = startDist + k * spacing;
+      const t = dist / spanLen;
+      const pt = new THREE.Vector3().lerpVectors(start, end, t);
+      pt.y -= 4 * sag * t * (1 - t);
+
+      placements.push({
+        index: globalIdx,
+        spanIndex: i,
+        x: pt.x,
+        y: pt.y,
+        z: pt.z,
+        color: paletteColors[globalIdx % paletteColors.length],
+        phase: globalIdx * 0.55,
+      });
+      globalIdx++;
+    }
+  }
+  return placements;
+})();
+
+// 선택한 파란 기둥에서 가장 가까운 빈 연등 슬롯을 자동 배정
+export function pickLanternIndexForPillar(
+  pillarId: number,
+  existingWishes: WishLanternItem[]
+): number {
+  const pillar = SEOWON_PILLARS[pillarId] || SEOWON_PILLARS[0];
+  const used = new Set(existingWishes.map((w) => w.lanternIndex));
+
+  const sorted = [...SEOWON_LANTERN_PLACEMENTS].sort((a, b) => {
+    const da = Math.hypot(a.x - pillar.localX, a.z - pillar.localZ);
+    const db = Math.hypot(b.x - pillar.localX, b.z - pillar.localZ);
+    return da - db;
+  });
+
+  const free = sorted.find((lp) => !used.has(lp.index));
+  if (free) return free.index;
+  return sorted[existingWishes.length % sorted.length].index;
+}
+
+// 전통 한지 세로쓰기 소원 띠지 고해상도 캔버스 텍스처 생성
+function createWishTagTexture(text: string, author: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // 1. 따뜻한 전통 한지 바탕
+    const grad = ctx.createLinearGradient(0, 0, 0, 640);
+    grad.addColorStop(0, '#fffdf5');
+    grad.addColorStop(0.5, '#fef6dc');
+    grad.addColorStop(1, '#fcebc2');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 640);
+
+    // 2. 전통 주홍/금빛 이중 테두리
+    ctx.strokeStyle = '#b91c1c';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, 236, 620);
+
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(22, 22, 212, 596);
+
+    // 3. 상단 연꽃 장식 및 '소원성취' 인장 느낌
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = "700 28px 'Noto Serif KR', serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🪷', 128, 56);
+
+    ctx.beginPath();
+    ctx.moveTo(46, 84);
+    ctx.lineTo(210, 84);
+    ctx.strokeStyle = 'rgba(185, 28, 28, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 4. 소원 본문: 한국 전통 띠지 느낌의 세로쓰기(최대 2~3열 자동 분할)
+    const chars = Array.from(text.replace(/\s+/g, ' ').trim());
+    const maxCharsPerCol = 10;
+    const cols: string[][] = [];
+    for (let i = 0; i < chars.length; i += maxCharsPerCol) {
+      cols.push(chars.slice(i, i + maxCharsPerCol));
+    }
+    const visibleCols = cols.slice(0, 3);
+    const colCount = visibleCols.length;
+    const fontSize = colCount === 1 ? 34 : colCount === 2 ? 30 : 25;
+    const lineStep = colCount === 1 ? 41 : colCount === 2 ? 39 : 37;
+    const colSpacing = colCount === 1 ? 0 : colCount === 2 ? 64 : 52;
+
+    ctx.fillStyle = '#1c1917';
+    ctx.font = `700 ${fontSize}px 'Noto Serif KR', 'Malgun Gothic', serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // 전통 세로쓰기는 오른쪽 열에서 왼쪽 열 순서로 배치
+    visibleCols.forEach((colChars, cIdx) => {
+      const x = 128 + ((colCount - 1) / 2 - cIdx) * colSpacing;
+      const startY = 126;
+      colChars.forEach((ch, rIdx) => {
+        ctx.fillText(ch, x, startY + rIdx * lineStep);
+      });
+    });
+
+    // 5. 하단 구분선 & 작성자 호칭
+    ctx.beginPath();
+    ctx.moveTo(46, 540);
+    ctx.lineTo(210, 540);
+    ctx.strokeStyle = 'rgba(180, 83, 9, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#78350f';
+    ctx.font = "600 22px 'Noto Serif KR', 'Malgun Gothic', serif";
+    ctx.fillText(author.slice(0, 8), 128, 578);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// 소원이 적힌 개별 연등 3D 한지 띠지 + 금빛 발광 오라 + 클릭 확대 + 근접 미리보기
+const WishLanternDisplay: React.FC<{
+  wish: WishLanternItem;
+  placement: LanternPlacement;
+}> = ({ wish, placement }) => {
+  const tagGroupRef = useRef<THREE.Group>(null);
+  const auraRef = useRef<THREE.Mesh>(null);
+  const riseProgressRef = useRef(wish.justCreated ? 0 : 1);
+  const [isPlayerClose, setIsPlayerClose] = useState(false);
+  const closeRef = useRef(false);
+
+  const tagTexture = useMemo(
+    () => createWishTagTexture(wish.text, wish.author),
+    [wish.text, wish.author]
+  );
+
+  useEffect(() => {
+    return () => {
+      tagTexture.dispose();
+    };
+  }, [tagTexture]);
+
+  useFrame((state, delta) => {
+    const time = state.clock.getElapsedTime();
+
+    // 방금 단 소원이라면 아래에서 연등으로 부드럽게 떠오르는 연출 (1.5초)
+    if (riseProgressRef.current < 1) {
+      riseProgressRef.current = Math.min(1, riseProgressRef.current + delta / 1.5);
+    }
+    const easedRise = THREE.MathUtils.smoothstep(riseProgressRef.current, 0, 1);
+
+    if (tagGroupRef.current) {
+      const sway = Math.sin(time * 2.0 + placement.phase) * 0.08;
+      const startDrop = (1 - easedRise) * 1.45;
+      tagGroupRef.current.position.set(
+        placement.x,
+        placement.y - 0.56 - startDrop,
+        placement.z
+      );
+      tagGroupRef.current.rotation.set(
+        Math.cos(time * 1.6 + placement.phase) * 0.04,
+        Math.sin(time * 0.5 + placement.phase) * 0.35,
+        sway
+      );
+    }
+
+    if (auraRef.current) {
+      const pulse = 1.0 + Math.sin(time * 3.2 + placement.phase) * 0.14;
+      auraRef.current.scale.setScalar(pulse * (0.4 + 0.6 * easedRise));
+    }
+
+    // 캐릭터가 이 소원 연등 아래 반경 4.5m 이내로 다가오면 소원 미리보기 배지 표시
+    const worldX = SEOWON_CENTER_X + placement.x;
+    const worldZ = SEOWON_CENTER_Z + placement.z;
+    const dist = Math.hypot(sharedControls.playerX - worldX, sharedControls.playerZ - worldZ);
+    const nowClose = dist <= 4.5;
+    if (nowClose !== closeRef.current) {
+      closeRef.current = nowClose;
+      setIsPlayerClose(nowClose);
+    }
+  });
+
+  const handleOpen = (e?: { stopPropagation?: () => void }) => {
+    if (e?.stopPropagation) e.stopPropagation();
+    sound.playSingingBowl();
+    openWishViewer(wish);
+  };
+
+  const previewText = wish.text.length > 14 ? `${wish.text.slice(0, 14)}…` : wish.text;
+
+  return (
+    <group>
+      {/* 소원이 담긴 연등을 감싸는 따뜻한 금빛 후광 오라 */}
+      <mesh
+        ref={auraRef}
+        position={[placement.x, placement.y - 0.23, placement.z]}
+        onClick={handleOpen}
+      >
+        <sphereGeometry args={[0.21, 14, 12]} />
+        <meshBasicMaterial
+          color="#fde047"
+          transparent
+          opacity={0.34}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </mesh>
+
+      {/* 연등 아래 매달린 실제 전통 한지 세로 소원 띠지 (클릭하면 크게 확대) */}
+      <group
+        ref={tagGroupRef}
+        position={[placement.x, placement.y - 0.56, placement.z]}
+        onClick={handleOpen}
+      >
+        {/* 띠지 상단 금빛 매듭 */}
+        <mesh position={[0, 0.25, 0]}>
+          <cylinderGeometry args={[0.012, 0.012, 0.06, 8]} />
+          <meshStandardMaterial color="#f59e0b" roughness={0.4} metalness={0.4} />
+        </mesh>
+
+        {/* 전통 한지 소원 띠지 면 (앞뒤 양면 표시) */}
+        <mesh>
+          <planeGeometry args={[0.20, 0.48]} />
+          <meshBasicMaterial map={tagTexture} side={THREE.DoubleSide} />
+        </mesh>
+
+        {/* 가까이 다가왔을 때 나타나는 은은한 소원 미리보기 (클릭 시 한지 소원지 전체 확대) */}
+        {isPlayerClose && (
+          <Html position={[0, -0.34, 0]} center distanceFactor={6.5}>
+            <button
+              onClick={handleOpen}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 12,
+                backgroundColor: 'rgba(255, 251, 235, 0.92)',
+                color: '#451a03',
+                border: '1.5px solid #d97706',
+                boxShadow: '0 3px 10px rgba(0,0,0,0.28)',
+                fontSize: 11,
+                fontWeight: 700,
+                fontFamily: "'Noto Serif KR', serif",
+                whiteSpace: 'nowrap',
+                cursor: 'pointer',
+                pointerEvents: 'auto',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              <span>🏮</span>
+              <span>{previewText}</span>
+            </button>
+          </Html>
+        )}
+      </group>
+    </group>
+  );
+};
+
 export const CircleDeck: React.FC<Props> = ({
   position = [SEOWON_CENTER_X, 0, SEOWON_CENTER_Z],
   radius = 14,
 }) => {
   const [centerX, centerY, centerZ] = position;
-  const deckHeight = 0.18;
+  const deckHeight = SEOWON_DECK_HEIGHT;
+
+  const [wishes, setWishes] = useState<WishLanternItem[]>([]);
+
+  useEffect(() => {
+    return subscribeWishLanterns((list) => {
+      setWishes(list);
+    });
+  }, []);
+
+  const wishLanternIndexSet = useMemo(() => {
+    return new Set(wishes.map((w) => w.lanternIndex));
+  }, [wishes]);
 
   const lanternBodyRef = useRef<THREE.InstancedMesh>(null);
   const lanternCapRef = useRef<THREE.InstancedMesh>(null);
   const lanternCordRef = useRef<THREE.InstancedMesh>(null);
   const lanternTagRef = useRef<THREE.InstancedMesh>(null);
 
-  // 0. 서원동산 중심 반경 3m 자연 잔디 고해상도 캔버스 텍스처
+  // 0. 서원동산 중심 반경 3m & 파란 기둥 지름 2m 자연 잔디 고해상도 캔버스 텍스처
   const centerGrassTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      // 화사하고 생기 있는 잔디 그라데이션 바탕
       const grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 256);
       grad.addColorStop(0, '#5a8f3d');
       grad.addColorStop(0.65, '#4c7e34');
@@ -64,7 +373,6 @@ export const CircleDeck: React.FC<Props> = ({
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 512, 512);
 
-      // 촘촘하고 자연스러운 풀잎 결
       const grassColors = [
         'rgba(116, 174, 72, 0.55)',
         'rgba(82, 136, 52, 0.50)',
@@ -119,30 +427,18 @@ export const CircleDeck: React.FC<Props> = ({
     return list;
   }, [radius]);
 
-  // 3. 8개 파란 기둥 사이를 잇는 현수선 줄 8개 & 0.5m 간격 연등 배치 좌표 계산
-  const { ropeGeometries, lanternPlacements } = useMemo(() => {
+  // 3. 8개 파란 기둥 사이를 잇는 현수선 줄 8개 지오메트리
+  const ropeGeometries = useMemo(() => {
     const ropes: THREE.TubeGeometry[] = [];
-    const placements: LanternPlacement[] = [];
-
-    // 사찰 전통 오색 연등 팔레트 (분홍, 연노랑, 주황, 연초록, 백색, 하늘빛)
-    const paletteHex = ['#f472b6', '#facc15', '#fb923c', '#4ade80', '#fef3c7', '#60a5fa'];
-    const paletteColors = paletteHex.map((hex) => new THREE.Color(hex));
-
-    const attachY = deckHeight + SEOWON_PILLAR_HEIGHT - 0.14; // 기둥 상단 고리 높이 (deckHeight + 2.86m)
-    const sag = 0.28; // 줄이 가운데로 자연스럽게 살짝 처지는 깊이
-    const spacing = 0.5; // 요청된 연등 간격 0.5m
-
-    let globalIdx = 0;
+    const attachY = deckHeight + SEOWON_PILLAR_HEIGHT - 0.14;
+    const sag = 0.28;
 
     for (let i = 0; i < SEOWON_PILLARS.length; i++) {
       const p1 = SEOWON_PILLARS[i];
       const p2 = SEOWON_PILLARS[(i + 1) % SEOWON_PILLARS.length];
-
       const start = new THREE.Vector3(p1.localX, attachY, p1.localZ);
       const end = new THREE.Vector3(p2.localX, attachY, p2.localZ);
-      const spanLen = start.distanceTo(end); // 약 9.64m
 
-      // 현수선 곡선 점 생성 (줄 메쉬용)
       const curvePts: THREE.Vector3[] = [];
       const segs = 20;
       for (let s = 0; s <= segs; s++) {
@@ -153,34 +449,11 @@ export const CircleDeck: React.FC<Props> = ({
       }
       const curve = new THREE.CatmullRomCurve3(curvePts);
       ropes.push(new THREE.TubeGeometry(curve, 24, 0.014, 6, false));
-
-      // 기둥 표면에서 여유를 두고 정확히 0.5m 간격으로 연등 배치
-      const usableLen = spanLen - 0.85; // 양끝 기둥 반경(0.15m) + 여유
-      const count = Math.floor(usableLen / spacing) + 1;
-      const totalSpanForLanterns = (count - 1) * spacing;
-      const startDist = (spanLen - totalSpanForLanterns) / 2;
-
-      for (let k = 0; k < count; k++) {
-        const dist = startDist + k * spacing;
-        const t = dist / spanLen;
-        const pt = new THREE.Vector3().lerpVectors(start, end, t);
-        pt.y -= 4 * sag * t * (1 - t);
-
-        placements.push({
-          x: pt.x,
-          y: pt.y,
-          z: pt.z,
-          color: paletteColors[globalIdx % paletteColors.length],
-          phase: globalIdx * 0.55,
-        });
-        globalIdx++;
-      }
     }
-
-    return { ropeGeometries: ropes, lanternPlacements: placements };
+    return ropes;
   }, [deckHeight]);
 
-  // 4. InstancedMesh 초기 배치 및 색상 설정 (총 144개 연등을 4개 드로우 콜로 60fps 렌더링)
+  // 4. InstancedMesh 초기 배치 및 색상 설정 (총 144개 연등)
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
   useEffect(() => {
@@ -190,29 +463,31 @@ export const CircleDeck: React.FC<Props> = ({
     const tag = lanternTagRef.current;
     if (!body || !cap || !cord || !tag) return;
 
-    lanternPlacements.forEach((lp, i) => {
-      // 줄에서 내려오는 고리줄
+    SEOWON_LANTERN_PLACEMENTS.forEach((lp, i) => {
       dummy.position.set(lp.x, lp.y - 0.06, lp.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       cord.setMatrixAt(i, dummy.matrix);
 
-      // 연등 상단 갓
       dummy.position.set(lp.x, lp.y - 0.125, lp.z);
       dummy.updateMatrix();
       cap.setMatrixAt(i, dummy.matrix);
 
-      // 연꽃 연등 몸체 (살짝 납작한 둥근 연꽃등 실루엣)
       dummy.position.set(lp.x, lp.y - 0.23, lp.z);
       dummy.scale.set(1.0, 0.86, 1.0);
       dummy.updateMatrix();
       body.setMatrixAt(i, dummy.matrix);
       body.setColorAt(i, lp.color);
 
-      // 연등 하단 소원 꼬리표(술)
-      dummy.position.set(lp.x, lp.y - 0.42, lp.z);
-      dummy.scale.set(1, 1, 1);
+      // 소원 띠지가 따로 달린 연등은 기본 작은 꼬리표를 숨김(scale 0)
+      if (wishLanternIndexSet.has(i)) {
+        dummy.position.set(lp.x, lp.y - 0.42, lp.z);
+        dummy.scale.set(0, 0, 0);
+      } else {
+        dummy.position.set(lp.x, lp.y - 0.42, lp.z);
+        dummy.scale.set(1, 1, 1);
+      }
       dummy.updateMatrix();
       tag.setMatrixAt(i, dummy.matrix);
     });
@@ -222,16 +497,23 @@ export const CircleDeck: React.FC<Props> = ({
     body.instanceMatrix.needsUpdate = true;
     if (body.instanceColor) body.instanceColor.needsUpdate = true;
     tag.instanceMatrix.needsUpdate = true;
-  }, [lanternPlacements, dummy]);
+  }, [dummy, wishLanternIndexSet]);
 
-  // 5. 연등 하단 소원지(술)가 산들바람에 살랑살랑 흔들리는 애니메이션
+  // 5. 기본 연등 하단 꼬리표가 산들바람에 살랑살랑 흔들리는 애니메이션
   useFrame((state) => {
     const tag = lanternTagRef.current;
     if (!tag) return;
     const time = state.clock.getElapsedTime();
 
-    for (let i = 0; i < lanternPlacements.length; i++) {
-      const lp = lanternPlacements[i];
+    for (let i = 0; i < SEOWON_LANTERN_PLACEMENTS.length; i++) {
+      const lp = SEOWON_LANTERN_PLACEMENTS[i];
+      if (wishLanternIndexSet.has(i)) {
+        dummy.position.set(lp.x, lp.y - 0.42, lp.z);
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        tag.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
       const sway = Math.sin(time * 2.1 + lp.phase) * 0.12;
       dummy.position.set(lp.x + sway * 0.04, lp.y - 0.42, lp.z);
       dummy.rotation.set(0, (i * 0.6) % Math.PI, sway);
@@ -251,7 +533,7 @@ export const CircleDeck: React.FC<Props> = ({
       <mesh position={[0, deckHeight / 2, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[radius, radius + 0.15, deckHeight, 64]} />
         <meshStandardMaterial
-          color="#dfc5a4" // 따뜻하고 화사한 밝은 자작나무/오크 원목 톤
+          color="#dfc5a4"
           roughness={0.65}
           metalness={0.05}
         />
@@ -263,7 +545,7 @@ export const CircleDeck: React.FC<Props> = ({
         <meshStandardMaterial color="#b38a60" roughness={0.7} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* 3. 데크 바닥의 동심원 널판 이음새 라인 (고급스러운 원목 마루 질감) */}
+      {/* 3. 데크 바닥의 동심원 널판 이음새 라인 */}
       {ringSteps.map((r, idx) => (
         <mesh key={idx} rotation={[-Math.PI / 2, 0, 0]} position={[0, deckHeight + 0.005, 0]}>
           <ringGeometry args={[r - 0.02, r + 0.02, 64]} />
@@ -292,16 +574,26 @@ export const CircleDeck: React.FC<Props> = ({
           <circleGeometry args={[3.0, 56]} />
           <meshStandardMaterial map={centerGrassTexture} roughness={0.94} />
         </mesh>
-        {/* 잔디 원판 외곽 낮은 원목 화단 테두리 */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, 0]} receiveShadow>
           <ringGeometry args={[2.97, 3.07, 56]} />
           <meshStandardMaterial color="#8c6239" roughness={0.82} side={THREE.DoubleSide} />
         </mesh>
       </group>
 
-      {/* 4-C. 서원동산 둘레 파란색 기둥 8개 (높이 3m, 지름 0.3m) */}
+      {/* 4-C. 서원동산 둘레 파란색 기둥 8개 (높이 3m, 지름 0.3m) + 각 기둥 아래 지름 2m(반경 1m) 소원 잔디 */}
       {SEOWON_PILLARS.map((p) => (
         <group key={p.id} position={[p.localX, deckHeight, p.localZ]}>
+          {/* 각 파란 기둥 아래 지름 2m(반지름 1.0m) 원형 잔디 — 위에 올라서면 연등 소원 쓰기 창이 열림 */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.013, 0]} receiveShadow>
+            <circleGeometry args={[SEOWON_PILLAR_GRASS_RADIUS, 40]} />
+            <meshStandardMaterial map={centerGrassTexture} roughness={0.92} />
+          </mesh>
+          {/* 지름 2m 잔디 외곽 은은한 원목/황금빛 경계 링 */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.017, 0]} receiveShadow>
+            <ringGeometry args={[SEOWON_PILLAR_GRASS_RADIUS - 0.03, SEOWON_PILLAR_GRASS_RADIUS + 0.04, 40]} />
+            <meshStandardMaterial color="#a16207" roughness={0.78} side={THREE.DoubleSide} />
+          </mesh>
+
           {/* 기둥 밑동 원형 주춧돌/받침 */}
           <mesh position={[0, 0.05, 0]} castShadow receiveShadow>
             <cylinderGeometry args={[SEOWON_PILLAR_RADIUS + 0.04, SEOWON_PILLAR_RADIUS + 0.06, 0.1, 18]} />
@@ -316,7 +608,7 @@ export const CircleDeck: React.FC<Props> = ({
             <meshStandardMaterial color="#2563eb" roughness={0.45} metalness={0.18} />
           </mesh>
 
-          {/* 기둥 꼭대기 마감 캡 & 줄 걸이 링 */}
+          {/* 기둥 꼭대기 마감 캡 & 줄 걸이 장식 */}
           <mesh position={[0, SEOWON_PILLAR_HEIGHT + 0.03, 0]} castShadow>
             <cylinderGeometry args={[SEOWON_PILLAR_RADIUS + 0.03, SEOWON_PILLAR_RADIUS + 0.02, 0.06, 20]} />
             <meshStandardMaterial color="#1d4ed8" roughness={0.4} metalness={0.25} />
@@ -336,28 +628,25 @@ export const CircleDeck: React.FC<Props> = ({
       ))}
 
       {/* 4-E. 기둥 사이 줄에 0.5m 간격으로 걸린 오색 전통 연등 (InstancedMesh 고성능 렌더링) */}
-      {/* 고리 줄 */}
       <instancedMesh
         ref={lanternCordRef}
-        args={[undefined, undefined, lanternPlacements.length]}
+        args={[undefined, undefined, SEOWON_LANTERN_PLACEMENTS.length]}
       >
         <cylinderGeometry args={[0.005, 0.005, 0.12, 5]} />
         <meshBasicMaterial color="#475569" />
       </instancedMesh>
 
-      {/* 연등 상단 갓 */}
       <instancedMesh
         ref={lanternCapRef}
-        args={[undefined, undefined, lanternPlacements.length]}
+        args={[undefined, undefined, SEOWON_LANTERN_PLACEMENTS.length]}
       >
         <cylinderGeometry args={[0.04, 0.075, 0.035, 10]} />
         <meshStandardMaterial color="#d97706" roughness={0.45} metalness={0.35} />
       </instancedMesh>
 
-      {/* 연꽃 연등 몸체 (화사한 전통 오색 & 은은한 발광) */}
       <instancedMesh
         ref={lanternBodyRef}
-        args={[undefined, undefined, lanternPlacements.length]}
+        args={[undefined, undefined, SEOWON_LANTERN_PLACEMENTS.length]}
       >
         <sphereGeometry args={[0.125, 12, 10]} />
         <meshStandardMaterial
@@ -368,34 +657,36 @@ export const CircleDeck: React.FC<Props> = ({
         />
       </instancedMesh>
 
-      {/* 연등 아래 산들바람에 흔들리는 소원 꼬리표(술) */}
       <instancedMesh
         ref={lanternTagRef}
-        args={[undefined, undefined, lanternPlacements.length]}
+        args={[undefined, undefined, SEOWON_LANTERN_PLACEMENTS.length]}
       >
         <boxGeometry args={[0.035, 0.17, 0.005]} />
         <meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={0.2} roughness={0.6} />
       </instancedMesh>
 
+      {/* 4-F. 소원이 적힌 연등들의 실제 3D 전통 한지 세로 소원 띠지 & 금빛 오라 */}
+      {wishes.map((wish) => {
+        const placement = SEOWON_LANTERN_PLACEMENTS[wish.lanternIndex];
+        if (!placement) return null;
+        return <WishLanternDisplay key={wish.id} wish={wish} placement={placement} />;
+      })}
+
       {/* 5. 데크 가장자리의 아늑한 낮은 원목 등롱 */}
       {lanterns.map(([lx, lz], i) => (
         <group key={i} position={[lx, deckHeight, lz]}>
-          {/* 나무 받침 */}
           <mesh position={[0, 0.12, 0]} castShadow>
             <cylinderGeometry args={[0.18, 0.22, 0.24, 12]} />
             <meshStandardMaterial color="#8a5e38" roughness={0.8} />
           </mesh>
-          {/* 한지 갓 & 온화한 호롱불빛 */}
           <mesh position={[0, 0.32, 0]}>
             <cylinderGeometry args={[0.14, 0.14, 0.2, 12]} />
             <meshBasicMaterial color="#fef3c7" />
           </mesh>
-          {/* 갓 지붕 */}
           <mesh position={[0, 0.46, 0]} castShadow>
             <coneGeometry args={[0.26, 0.14, 12]} />
             <meshStandardMaterial color="#6a4425" roughness={0.8} />
           </mesh>
-          {/* 은은한 앰비언트 포인트 광원 (4개만 배치하여 성능 최적화) */}
           {i % 2 === 0 && (
             <pointLight
               position={[0, 0.35, 0]}

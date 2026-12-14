@@ -9,7 +9,13 @@ import {
   stopAutoTour,
   subscribeTourStatus,
   TourStatus,
+  subscribeActiveWishPillar,
+  addWishLantern,
+  getWishLanterns,
+  subscribeWishViewer,
+  WishLanternItem,
 } from '../player/usePlayerControls';
+import { pickLanternIndexForPillar } from '../world/CircleDeck';
 
 const ZEN_MESSAGES = [
   '지나간 일에 얽매이지 말고, 오지 않은 일에 불안해하지 마라. 지금 이 순간 여기에 머물라.',
@@ -44,6 +50,10 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
   const [currentWisdom, setCurrentWisdom] = useState('');
   const [inStreamZone, setInStreamZone] = useState(false);
   const [showStreamGuide, setShowStreamGuide] = useState(false);
+  const [activeWishPillar, setActiveWishPillarState] = useState<number | null>(null);
+  const [showWishModal, setShowWishModal] = useState(false);
+  const [wishInput, setWishInput] = useState('');
+  const [viewingWish, setViewingWish] = useState<WishLanternItem | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [isShortScreen, setIsShortScreen] = useState(false);
   const [isNarrowScreen, setIsNarrowScreen] = useState(false);
@@ -72,6 +82,22 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
     const unsubTour = subscribeTourStatus((status) => {
       setTourStatus(status);
     });
+    let prevPillar: number | null = null;
+    const unsubWishPillar = subscribeActiveWishPillar((pillarId) => {
+      setActiveWishPillarState(pillarId);
+      // 새로운 파란 기둥 잔디(지름 2m) 위로 올라서는 순간 연등 소원 쓰기 창 자동 오픈
+      if (pillarId !== null && pillarId !== prevPillar) {
+        setWishInput('');
+        setShowWishModal(true);
+      }
+      if (pillarId === null) {
+        setShowWishModal(false);
+      }
+      prevPillar = pillarId;
+    });
+    const unsubWishViewer = subscribeWishViewer((wish) => {
+      setViewingWish(wish);
+    });
     let guideTimer: number | null = null;
     const unsubZone = subscribeStreamZone((inZone) => {
       setInStreamZone(inZone);
@@ -99,6 +125,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
       unsubNick();
       unsub();
       unsubTour();
+      unsubWishPillar();
+      unsubWishViewer();
       unsubZone();
       if (guideTimer !== null) window.clearTimeout(guideTimer);
     };
@@ -130,6 +158,28 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
       sound.playSingingBowl();
       onStart();
     }
+  };
+
+  const handleSubmitWish = () => {
+    const trimmed = wishInput.trim();
+    if (!trimmed || activeWishPillar === null) return;
+
+    const lanternIndex = pickLanternIndexForPillar(activeWishPillar, getWishLanterns());
+    const newWish: WishLanternItem = {
+      id: `wish_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      pillarId: activeWishPillar,
+      lanternIndex,
+      text: trimmed.slice(0, 30),
+      author: nickname || '수행자',
+      createdAt: Date.now(),
+      justCreated: true,
+    };
+
+    addWishLantern(newWish);
+    multiplayer.broadcastWish(newWish);
+    sound.playSingingBowl();
+    setWishInput('');
+    setShowWishModal(false);
   };
 
   const handleLaunchBoat = (label: '분노' | '두려움') => {
@@ -549,6 +599,44 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
             }}
           >
             직접 이동
+          </button>
+        </div>
+      )}
+
+      {/* 1-C. 파란 기둥 아래 지름 2m 잔디 위에 서 있을 때 (창을 닫은 상태에서도 다시 열 수 있는 버튼) */}
+      {hasStarted && !tourStatus.active && activeWishPillar !== null && !showWishModal && (
+        <div
+          style={{
+            position: 'absolute',
+            top: `calc(env(safe-area-inset-top, 0px) + ${isNarrowScreen ? 62 : 70}px)`,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            pointerEvents: 'auto',
+            zIndex: 27,
+          }}
+        >
+          <button
+            onClick={() => setShowWishModal(true)}
+            style={{
+              padding: '9px 18px',
+              borderRadius: 999,
+              background: 'linear-gradient(135deg, #b45309 0%, #7c2d12 100%)',
+              color: '#fef3c7',
+              border: '1.5px solid #f59e0b',
+              boxShadow: '0 6px 20px rgba(0, 0, 0, 0.36)',
+              fontSize: 13,
+              fontWeight: 700,
+              fontFamily: "'Noto Serif KR', serif",
+              letterSpacing: 1,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <span>🏮</span>
+            <span>연등 띠지에 소원 쓰기</span>
           </button>
         </div>
       )}
@@ -1042,6 +1130,288 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
               )}
             </div>
           </form>
+        </div>
+      )}
+
+      {/* 6. 서원동산 파란 기둥 2m 잔디 위 '연등 띠지 소원 쓰기' 모달 */}
+      {hasStarted && showWishModal && activeWishPillar !== null && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.56)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+            padding: 18,
+            zIndex: 60,
+          }}
+          onClick={() => setShowWishModal(false)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitWish();
+            }}
+            style={{
+              width: '100%',
+              maxWidth: 380,
+              maxHeight: '100%',
+              overflowY: 'auto',
+              background: 'linear-gradient(180deg, #fffdf6 0%, #fef5dc 100%)',
+              borderRadius: 22,
+              padding: '24px 22px 20px',
+              boxShadow: '0 24px 52px rgba(0, 0, 0, 0.42)',
+              position: 'relative',
+              border: '2px solid #d97706',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowWishModal(false)}
+              style={{
+                position: 'absolute',
+                top: 14,
+                right: 14,
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                color: '#78716c',
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <span style={{ fontSize: 32, display: 'block', marginBottom: 6 }}>🏮</span>
+            <h3
+              style={{
+                margin: '0 0 6px',
+                fontFamily: "'Noto Serif KR', serif",
+                fontSize: 20,
+                fontWeight: 700,
+                color: '#7c2d12',
+              }}
+            >
+              연등 띠지 소원 쓰기
+            </h3>
+            <p
+              style={{
+                margin: '0 0 16px',
+                fontSize: 12.5,
+                color: '#57534e',
+                lineHeight: 1.6,
+                wordBreak: 'keep-all',
+              }}
+            >
+              소원을 적어 달면 바로 위 연등의 한지 띠지에 붓글씨로 새겨져 빛나며, 연등을 누르면 언제든 크게 볼 수 있습니다.
+            </p>
+
+            <input
+              type="text"
+              value={wishInput}
+              onChange={(e) => setWishInput(e.target.value)}
+              maxLength={30}
+              autoFocus
+              placeholder="마음속 소원을 적어주세요 (최대 30자)"
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1.5px solid #d97706',
+                fontSize: 15,
+                color: '#1c1917',
+                backgroundColor: '#ffffff',
+                outline: 'none',
+                textAlign: 'center',
+                fontFamily: "'Noto Serif KR', serif",
+                marginBottom: 8,
+              }}
+            />
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 11,
+                color: '#78716c',
+                marginBottom: 16,
+                padding: '0 4px',
+              }}
+            >
+              <span>작성자 : {nickname}</span>
+              <span>{wishInput.trim().length} / 30자</span>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => setShowWishModal(false)}
+                style={{
+                  flex: 1,
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  backgroundColor: '#e7e5e4',
+                  color: '#292524',
+                  border: 'none',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                닫기
+              </button>
+              <button
+                type="submit"
+                disabled={!wishInput.trim()}
+                style={{
+                  flex: 1.6,
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  background: wishInput.trim()
+                    ? 'linear-gradient(135deg, #b91c1c 0%, #92400e 100%)'
+                    : '#d6d3d1',
+                  color: wishInput.trim() ? '#fef3c7' : '#78716c',
+                  border: wishInput.trim() ? '1.5px solid #f59e0b' : 'none',
+                  fontSize: 14,
+                  fontWeight: 700,
+                  fontFamily: "'Noto Serif KR', serif",
+                  cursor: wishInput.trim() ? 'pointer' : 'not-allowed',
+                }}
+              >
+                🏮 연등에 달기
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 7. 소원이 담긴 연등/띠지 클릭 시 한지 띠지를 크게 펼쳐 보여주는 감상 모달 */}
+      {viewingWish && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.58)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+            padding: 20,
+            zIndex: 60,
+          }}
+          onClick={() => setViewingWish(null)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 320,
+              maxHeight: '100%',
+              overflowY: 'auto',
+              background: 'linear-gradient(180deg, #fffdf5 0%, #fef4d4 60%, #fbe8b3 100%)',
+              borderRadius: 18,
+              padding: '28px 24px 24px',
+              boxShadow: '0 24px 56px rgba(0, 0, 0, 0.45), 0 0 28px rgba(251, 191, 36, 0.25)',
+              position: 'relative',
+              border: '3px double #b91c1c',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setViewingWish(null)}
+              style={{
+                position: 'absolute',
+                top: 12,
+                right: 12,
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                color: '#78350f',
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <div style={{ fontSize: 30, marginBottom: 4 }}>🏮</div>
+            <div
+              style={{
+                fontSize: 12,
+                color: '#b91c1c',
+                fontWeight: 700,
+                letterSpacing: 3,
+                fontFamily: "'Noto Serif KR', serif",
+                marginBottom: 14,
+              }}
+            >
+              서원동산 연등 소원지
+            </div>
+
+            <div
+              style={{
+                height: 1,
+                background: 'linear-gradient(to right, transparent, rgba(185,28,28,0.45), transparent)',
+                marginBottom: 18,
+              }}
+            />
+
+            <p
+              style={{
+                margin: '0 0 20px',
+                fontFamily: "'Noto Serif KR', serif",
+                fontSize: 21,
+                fontWeight: 700,
+                lineHeight: 1.7,
+                color: '#1c1917',
+                wordBreak: 'keep-all',
+              }}
+            >
+              “{viewingWish.text}”
+            </p>
+
+            <div
+              style={{
+                height: 1,
+                background: 'linear-gradient(to right, transparent, rgba(180,83,9,0.35), transparent)',
+                marginBottom: 14,
+              }}
+            />
+
+            <div
+              style={{
+                fontFamily: "'Noto Serif KR', serif",
+                fontSize: 14,
+                fontWeight: 600,
+                color: '#78350f',
+                marginBottom: 18,
+              }}
+            >
+              🪷 {viewingWish.author}
+            </div>
+
+            <button
+              onClick={() => setViewingWish(null)}
+              style={{
+                padding: '9px 22px',
+                borderRadius: 999,
+                backgroundColor: '#78350f',
+                color: '#fef3c7',
+                border: '1px solid #f59e0b',
+                fontSize: 13,
+                fontWeight: 600,
+                fontFamily: "'Noto Serif KR', serif",
+                cursor: 'pointer',
+              }}
+            >
+              함께 축원하기
+            </button>
+          </div>
         </div>
       )}
     </div>

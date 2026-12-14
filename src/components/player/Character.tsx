@@ -8,6 +8,7 @@ import {
   subscribeTourCommand,
   setTourStatus,
   triggerBurnTissue,
+  setActiveWishPillar,
 } from './usePlayerControls';
 import { sound } from '../audio/SoundEffects';
 import { multiplayer } from '../multiplayer/MultiplayerService';
@@ -26,7 +27,11 @@ import {
   CAMPFIRE_SEATS,
   CampfireSeat,
 } from '../world/CampfireArea';
-import { SEOWON_PILLARS, SEOWON_PILLAR_RADIUS } from '../world/CircleDeck';
+import {
+  SEOWON_PILLARS,
+  SEOWON_PILLAR_RADIUS,
+  SEOWON_PILLAR_GRASS_RADIUS,
+} from '../world/CircleDeck';
 
 // 지형 및 건축물 높이 감지 함수 (단상/불단, 반가사유상 좌대, 금강좌 기단 등은 올라갈 수 없도록 제외)
 function getGroundHeight(x: number, z: number): number {
@@ -825,6 +830,19 @@ export const Character: React.FC = () => {
       nearMaitreyaRef.current = nowNearMaitreya;
       setIsNearMaitreya(nowNearMaitreya);
     }
+
+    // 3-A0. 서원동산 파란 기둥 8개 아래 지름 2m(반지름 1m) 소원 잔디 위 올라섬 감지
+    let steppedPillarId: number | null = null;
+    if (!tourActiveRef.current) {
+      for (const pillar of SEOWON_PILLARS) {
+        const d = Math.hypot(position.current.x - pillar.worldX, position.current.z - pillar.worldZ);
+        if (d <= SEOWON_PILLAR_GRASS_RADIUS + 0.08) {
+          steppedPillarId = pillar.id;
+          break;
+        }
+      }
+    }
+    setActiveWishPillar(steppedPillarId);
 
     // 3-A1. 회향교 너머 모닥불 주변 나무 둥치 의자 6개 근접 감지 및 착석 시 위치·방향 정렬
     let closestSeat: CampfireSeat | null = null;

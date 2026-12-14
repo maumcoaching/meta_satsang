@@ -136,6 +136,104 @@ export function subscribeBurnTissue(cb: BurnTissueListener) {
   };
 }
 
+// =========================================================================
+// 서원동산 파란 기둥 지름 2m 잔디 & 연등 소원 띠지 공유 상태
+// =========================================================================
+export interface WishLanternItem {
+  id: string;
+  pillarId: number;
+  lanternIndex: number;
+  text: string;
+  author: string;
+  createdAt: number;
+  /** 방금 작성되어 떠오르며 매달리는 애니메이션 연출 여부 */
+  justCreated?: boolean;
+}
+
+const WISH_STORAGE_KEY = 'sansa_seowon_wishes_v1';
+
+function loadSavedWishes(): WishLanternItem[] {
+  try {
+    const raw = localStorage.getItem(WISH_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter(
+        (w) =>
+          w &&
+          typeof w.id === 'string' &&
+          typeof w.lanternIndex === 'number' &&
+          typeof w.text === 'string'
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [];
+}
+
+function saveWishes(list: WishLanternItem[]) {
+  try {
+    const clean = list.map(({ justCreated: _ignore, ...rest }) => rest);
+    localStorage.setItem(WISH_STORAGE_KEY, JSON.stringify(clean.slice(-144)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let activeWishPillarId: number | null = null;
+const wishPillarListeners = new Set<(pillarId: number | null) => void>();
+
+export function setActiveWishPillar(pillarId: number | null) {
+  if (activeWishPillarId !== pillarId) {
+    activeWishPillarId = pillarId;
+    for (const cb of wishPillarListeners) cb(pillarId);
+  }
+}
+
+export function subscribeActiveWishPillar(cb: (pillarId: number | null) => void) {
+  wishPillarListeners.add(cb);
+  cb(activeWishPillarId);
+  return () => {
+    wishPillarListeners.delete(cb);
+  };
+}
+
+let wishList: WishLanternItem[] = loadSavedWishes();
+const wishListListeners = new Set<(wishes: WishLanternItem[]) => void>();
+
+export function getWishLanterns(): WishLanternItem[] {
+  return wishList;
+}
+
+export function addWishLantern(item: WishLanternItem) {
+  if (wishList.some((w) => w.id === item.id)) return;
+  wishList = [...wishList, item];
+  saveWishes(wishList);
+  for (const cb of wishListListeners) cb(wishList);
+}
+
+export function subscribeWishLanterns(cb: (wishes: WishLanternItem[]) => void) {
+  wishListListeners.add(cb);
+  cb(wishList);
+  return () => {
+    wishListListeners.delete(cb);
+  };
+}
+
+const wishViewerListeners = new Set<(wish: WishLanternItem) => void>();
+
+export function openWishViewer(wish: WishLanternItem) {
+  for (const cb of wishViewerListeners) cb(wish);
+}
+
+export function subscribeWishViewer(cb: (wish: WishLanternItem) => void) {
+  wishViewerListeners.add(cb);
+  return () => {
+    wishViewerListeners.delete(cb);
+  };
+}
+
 export function usePlayerControls() {
   const controls = useRef(sharedControls);
 

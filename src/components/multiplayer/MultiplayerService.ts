@@ -1,4 +1,5 @@
 import { joinRoom } from 'trystero';
+import { addWishLantern, WishLanternItem } from '../player/usePlayerControls';
 
 export interface PlayerData {
   x: number;
@@ -54,6 +55,7 @@ function initLocalNickname(): string {
 class MultiplayerManager {
   private room: ReturnType<typeof joinRoom> | null = null;
   private playerAction: any = null;
+  private wishAction: any = null;
   private remotePlayers = new Map<string, RemotePlayer>();
   private listeners = new Set<(players: RemotePlayer[]) => void>();
   private countListeners = new Set<(count: number) => void>();
@@ -105,6 +107,13 @@ class MultiplayerManager {
       );
 
       this.playerAction = this.room.makeAction('player_sync');
+      this.wishAction = this.room.makeAction('wish_sync');
+
+      this.wishAction.onMessage((wish: WishLanternItem) => {
+        if (wish && wish.id && wish.text) {
+          addWishLantern({ ...wish, justCreated: true });
+        }
+      });
 
       // 1. 다른 유저로부터 위치/상태 수신
       this.playerAction.onMessage((data: PlayerData, context: { peerId: string }) => {
@@ -191,6 +200,12 @@ class MultiplayerManager {
     };
 
     this.playerAction.send(payload).catch(() => {});
+  }
+
+  // 새로 작성한 연등 소원 띠지를 다른 접속자들과 실시간 공유
+  public broadcastWish(wish: WishLanternItem) {
+    if (!this.wishAction) return;
+    this.wishAction.send(wish).catch(() => {});
   }
 
   // 상태 구독

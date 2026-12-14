@@ -360,7 +360,10 @@ export function usePlayerControls() {
           break;
         case 'KeyE':
           sharedControls.meditate = !sharedControls.meditate;
-          if (sharedControls.meditate) sharedControls.bow = false;
+          if (sharedControls.meditate) {
+            sharedControls.bow = false;
+            sharedControls.sit = false;
+          }
           break;
         case 'KeyC':
           sharedControls.bow = !sharedControls.bow;

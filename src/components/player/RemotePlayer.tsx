@@ -19,6 +19,7 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
   const rightHandRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
+  const lotusLegsRef = useRef<THREE.Group>(null);
   const openEyesRef = useRef<THREE.Group>(null);
   const closedEyesRef = useRef<THREE.Group>(null);
 
@@ -94,7 +95,8 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.02, delta * 10);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.02, delta * 10);
       } else if (player.meditate) {
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.34, delta * 8);
+        const breathe = Math.sin(time * 1.8) * 0.008;
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.36 + breathe, delta * 8);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0, delta * 8);
       } else if (player.bow && player.isMoving) {
@@ -223,8 +225,15 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
       }
     }
 
-    // 다리 애니메이션
+    // 다리 애니메이션 (좌선 시 결가부좌 전용 조형 표시)
+    const isLotusPose = !!(player.meditate && prostratePhase < 0 && !player.sit);
+    if (lotusLegsRef.current) {
+      lotusLegsRef.current.visible = isLotusPose;
+    }
     if (leftLegRef.current && rightLegRef.current) {
+      leftLegRef.current.visible = !isLotusPose;
+      rightLegRef.current.visible = !isLotusPose;
+
       if (prostratePhase >= 0) {
         const bodyTilt = bodyRef.current ? bodyRef.current.rotation.x : 0;
         let kneelRatio = 0;
@@ -573,6 +582,58 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
             <sphereGeometry args={[0.045, 10, 10]} />
             <meshStandardMaterial color="#f8fafc" roughness={0.7} />
           </mesh>
+        </group>
+
+        {/* 12. 좌선 전용 결가부좌(가부좌) 하반신 조형 */}
+        <group ref={lotusLegsRef} visible={false} position={[0, -0.22, 0.02]}>
+          <mesh position={[0, 0.02, 0.02]} scale={[1.25, 0.55, 1.05]} castShadow>
+            <sphereGeometry args={[0.22, 20, 16]} />
+            <meshStandardMaterial color="#c9c3bb" roughness={0.88} />
+          </mesh>
+          <mesh position={[-0.20, -0.02, 0.09]} rotation={[0.45, 0.72, 1.48]} castShadow>
+            <capsuleGeometry args={[0.082, 0.22, 8, 14]} />
+            <meshStandardMaterial color="#b4aea6" roughness={0.9} />
+          </mesh>
+          <mesh position={[0.20, -0.02, 0.09]} rotation={[0.45, -0.72, -1.48]} castShadow>
+            <capsuleGeometry args={[0.082, 0.22, 8, 14]} />
+            <meshStandardMaterial color="#b4aea6" roughness={0.9} />
+          </mesh>
+          <mesh position={[-0.31, -0.02, 0.17]} castShadow>
+            <sphereGeometry args={[0.088, 14, 14]} />
+            <meshStandardMaterial color="#b8b2aa" roughness={0.9} />
+          </mesh>
+          <mesh position={[0.31, -0.02, 0.17]} castShadow>
+            <sphereGeometry args={[0.088, 14, 14]} />
+            <meshStandardMaterial color="#b8b2aa" roughness={0.9} />
+          </mesh>
+          <mesh position={[-0.08, -0.01, 0.19]} rotation={[0.08, -0.14, 1.48]} castShadow>
+            <capsuleGeometry args={[0.068, 0.30, 8, 14]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.9} />
+          </mesh>
+          <mesh position={[0.08, 0.02, 0.21]} rotation={[0.06, 0.14, -1.48]} castShadow>
+            <capsuleGeometry args={[0.068, 0.30, 8, 14]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.9} />
+          </mesh>
+          <group position={[0.16, 0.025, 0.15]} rotation={[0.22, -0.55, -0.25]}>
+            <mesh castShadow>
+              <boxGeometry args={[0.10, 0.065, 0.16]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.005, 0.08]}>
+              <sphereGeometry args={[0.042, 10, 10]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.7} />
+            </mesh>
+          </group>
+          <group position={[-0.16, 0.055, 0.19]} rotation={[0.22, 0.55, 0.25]}>
+            <mesh castShadow>
+              <boxGeometry args={[0.10, 0.065, 0.16]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.005, 0.08]}>
+              <sphereGeometry args={[0.042, 10, 10]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.7} />
+            </mesh>
+          </group>
         </group>
       </group>
     </group>

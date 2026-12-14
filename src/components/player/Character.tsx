@@ -201,6 +201,7 @@ export const Character: React.FC = () => {
   const rightHandRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
+  const lotusLegsRef = useRef<THREE.Group>(null);
   const openEyesRef = useRef<THREE.Group>(null);
   const closedEyesRef = useRef<THREE.Group>(null);
 
@@ -1033,7 +1034,9 @@ export const Character: React.FC = () => {
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0.02, delta * 10);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.02, delta * 10);
       } else if (sharedControls.meditate) {
-        const sitTargetY = 0.34;
+        // 결가부좌(가부좌) 좌선: 좌복 위에서는 방석 높이(+0.07m)에 맞춰 폭신하게 안착
+        const breathe = Math.sin(time * 1.8) * 0.008;
+        const sitTargetY = (onCushionRef.current ? 0.42 : 0.35) + breathe;
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, sitTargetY, delta * 8);
         bodyRef.current.position.z = THREE.MathUtils.lerp(bodyRef.current.position.z, 0, delta * 8);
         bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, 0, delta * 8);
@@ -1169,8 +1172,15 @@ export const Character: React.FC = () => {
       }
     }
 
-    // 다리 걷기, 가부좌(책상다리) 좌선, 무릎 꿇고 발끝을 바닥에 붙인 절하기 애니메이션
+    // 다리 걷기, 결가부좌(가부좌) 좌선, 무릎 꿇고 발끝을 바닥에 붙인 절하기 애니메이션
+    const isLotusPose = !!(sharedControls.meditate && prostratePhase < 0 && !sharedControls.sit);
+    if (lotusLegsRef.current) {
+      lotusLegsRef.current.visible = isLotusPose;
+    }
     if (leftLegRef.current && rightLegRef.current) {
+      leftLegRef.current.visible = !isLotusPose;
+      rightLegRef.current.visible = !isLotusPose;
+
       if (prostratePhase >= 0) {
         // 상체가 앞으로 숙여질 때 다리가 뒤로 허공에 들리지 않도록 bodyRef.rotation.x를 역보정하면서,
         // 무릎은 앞쪽 바닥에 꿇고 정강이와 발끝은 뒤쪽 바닥에 가지런히 붙이는 자세
@@ -1755,6 +1765,71 @@ export const Character: React.FC = () => {
             <sphereGeometry args={[0.045, 10, 10]} />
             <meshStandardMaterial color="#f8fafc" roughness={0.7} />
           </mesh>
+        </group>
+
+        {/* 12. 좌선 전용 결가부좌(가부좌) 하반신 조형: 양 무릎을 넓게 벌리고 양 발을 반대편 허벅지 위로 교차해 올린 자세 */}
+        <group ref={lotusLegsRef} visible={false} position={[0, -0.22, 0.02]}>
+          {/* 좌선 시 넓게 퍼지는 승복 아랫자락 받침 */}
+          <mesh position={[0, 0.02, 0.02]} scale={[1.25, 0.55, 1.05]} castShadow>
+            <sphereGeometry args={[0.22, 20, 16]} />
+            <meshStandardMaterial color="#c9c3bb" roughness={0.88} />
+          </mesh>
+
+          {/* 왼쪽 허벅지 (골반에서 왼쪽 앞바깥 무릎으로 뻗음) */}
+          <mesh position={[-0.20, -0.02, 0.09]} rotation={[0.45, 0.72, 1.48]} castShadow>
+            <capsuleGeometry args={[0.082, 0.22, 8, 14]} />
+            <meshStandardMaterial color="#b4aea6" roughness={0.9} />
+          </mesh>
+          {/* 오른쪽 허벅지 (골반에서 오른쪽 앞바깥 무릎으로 뻗음) */}
+          <mesh position={[0.20, -0.02, 0.09]} rotation={[0.45, -0.72, -1.48]} castShadow>
+            <capsuleGeometry args={[0.082, 0.22, 8, 14]} />
+            <meshStandardMaterial color="#b4aea6" roughness={0.9} />
+          </mesh>
+
+          {/* 왼쪽 둥근 무릎 & 오른쪽 둥근 무릎 */}
+          <mesh position={[-0.31, -0.02, 0.17]} castShadow>
+            <sphereGeometry args={[0.088, 14, 14]} />
+            <meshStandardMaterial color="#b8b2aa" roughness={0.9} />
+          </mesh>
+          <mesh position={[0.31, -0.02, 0.17]} castShadow>
+            <sphereGeometry args={[0.088, 14, 14]} />
+            <meshStandardMaterial color="#b8b2aa" roughness={0.9} />
+          </mesh>
+
+          {/* 왼쪽 종아리 (왼쪽 무릎에서 오른쪽 허벅지 위로 가로질러 안쪽으로 포개짐) */}
+          <mesh position={[-0.08, -0.01, 0.19]} rotation={[0.08, -0.14, 1.48]} castShadow>
+            <capsuleGeometry args={[0.068, 0.30, 8, 14]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.9} />
+          </mesh>
+          {/* 오른쪽 종아리 (오른쪽 무릎에서 왼쪽 허벅지 위로 한 겹 더 포개어 결가부좌 완성) */}
+          <mesh position={[0.08, 0.02, 0.21]} rotation={[0.06, 0.14, -1.48]} castShadow>
+            <capsuleGeometry args={[0.068, 0.30, 8, 14]} />
+            <meshStandardMaterial color="#a8a29e" roughness={0.9} />
+          </mesh>
+
+          {/* 오른쪽 허벅지 위에 올려진 왼발(흰 고무신 - 발바닥이 살짝 위를 향함) */}
+          <group position={[0.16, 0.025, 0.15]} rotation={[0.22, -0.55, -0.25]}>
+            <mesh castShadow>
+              <boxGeometry args={[0.10, 0.065, 0.16]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.005, 0.08]}>
+              <sphereGeometry args={[0.042, 10, 10]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.7} />
+            </mesh>
+          </group>
+
+          {/* 왼쪽 허벅지 위에 올려진 오른발(흰 고무신 - 발바닥이 살짝 위를 향함) */}
+          <group position={[-0.16, 0.055, 0.19]} rotation={[0.22, 0.55, 0.25]}>
+            <mesh castShadow>
+              <boxGeometry args={[0.10, 0.065, 0.16]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.005, 0.08]}>
+              <sphereGeometry args={[0.042, 10, 10]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.7} />
+            </mesh>
+          </group>
         </group>
       </group>
     </group>

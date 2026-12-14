@@ -215,6 +215,7 @@ export const Joystick: React.FC = () => {
             if (next) {
               setIsBowing(false);
               sharedControls.bow = false;
+              sharedControls.sit = false;
               sound.playSingingBowl();
             }
           }}

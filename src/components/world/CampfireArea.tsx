@@ -139,6 +139,45 @@ export const CampfireArea: React.FC = () => {
     return tex;
   }, []);
 
+  // 0-A2. 나무 둥치 의자 윗부분에 깔리는 싱그러운 자연 잔디 텍스처 (상호작용 가능 신호)
+  const stumpGrassTexture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(256, 256, 16, 256, 256, 256);
+      grad.addColorStop(0, '#629c42');
+      grad.addColorStop(0.68, '#4e8436');
+      grad.addColorStop(1, '#3d6b29');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      const grassColors = [
+        'rgba(134, 194, 84, 0.58)',
+        'rgba(90, 150, 56, 0.52)',
+        'rgba(160, 212, 98, 0.46)',
+        'rgba(56, 100, 36, 0.45)',
+      ];
+      for (let i = 0; i < 3600; i++) {
+        const px = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1) * 512;
+        const py = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1) * 512;
+        const len = 4 + (i % 5) * 1.4;
+        const tilt = ((i % 7) - 3) * 0.9;
+        ctx.strokeStyle = grassColors[i % grassColors.length];
+        ctx.lineWidth = 1.2 + (i % 2) * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + tilt, py - len);
+        ctx.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }, []);
+
   // 0-B. 큰 나무 둥치 옆면(거친 나무껍질 결) 캔버스 텍스처
   const stumpBarkTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -959,14 +998,20 @@ export const CampfireArea: React.FC = () => {
                 <meshStandardMaterial map={stumpBarkTexture} roughness={0.94} />
               </mesh>
 
-              {/* 둥치 윗면 잘린 단면 (자연스러운 나이테) */}
+              {/* 둥치 윗면 잘린 단면 테두리 (가장자리 나무결) */}
               <mesh
                 position={[0, cfg.height + 0.002, 0]}
                 rotation={[-Math.PI / 2, 0, cfg.barkRot * 0.7]}
                 receiveShadow
               >
-                <circleGeometry args={[cfg.topR - 0.008, 22]} />
+                <circleGeometry args={[cfg.topR - 0.006, 22]} />
                 <meshStandardMaterial map={stumpTopTexture} roughness={0.86} />
+              </mesh>
+
+              {/* 둥치 윗부분에 도톰하게 깔린 싱그러운 잔디 쿠션 (앉기·감정 태우기 상호작용 구역 표시) */}
+              <mesh position={[0, cfg.height + 0.015, 0]} castShadow receiveShadow>
+                <cylinderGeometry args={[cfg.topR - 0.024, cfg.topR - 0.012, 0.026, 24]} />
+                <meshStandardMaterial map={stumpGrassTexture} roughness={0.92} />
               </mesh>
 
               {/* 둥치 밑둥에서 땅으로 자연스럽게 뻗어 내리는 나무 뿌리 돌기 4개 */}

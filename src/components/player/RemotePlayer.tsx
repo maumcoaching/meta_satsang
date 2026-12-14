@@ -303,8 +303,8 @@ export const RemotePlayer: React.FC<Props> = ({ player }) => {
 
   return (
     <group ref={group}>
-      {/* 머리 위 호칭 명찰 배지 (기존 대비 2배 확대: distanceFactor 5.0, fontSize 14) */}
-      <Html position={[0, 1.26, 0]} center distanceFactor={5.0}>
+      {/* 머리 위 호칭 명찰 배지 (가까워진 카메라 거리에 맞춰 균형 있게 조정) */}
+      <Html position={[0, 1.26, 0]} center distanceFactor={3.4}>
         <div
           style={{
             backgroundColor: 'rgba(15, 23, 42, 0.72)',

@@ -1254,22 +1254,33 @@ export const Character: React.FC = () => {
       closedEyesRef.current.visible = showClosedSmileEyes;
     }
 
-    // 5. 3인칭 추적 카메라 (PC 와이드/태블릿/모바일 세로·가로 화면 비율에 맞춰 FOV와 거리 자동 최적화)
+    // 5. 3인칭 추적 카메라 (캐릭터 가까이로 거리를 좁혀 사이에 물체가 끼어들지 않도록 최적화)
     const aspect = size.width / Math.max(1, size.height);
     const isPortrait = aspect < 0.85;
-    const targetFov = isPortrait ? Math.min(64, 50 + (0.85 - aspect) * 32) : 50;
+    const targetFov = isPortrait ? Math.min(64, 52 + (0.85 - aspect) * 30) : 52;
     if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - targetFov) > 0.15) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, delta * 8));
       camera.updateProjectionMatrix();
     }
 
-    const camDistance = isPortrait ? 5.35 : 4.8;
-    const targetCamX = position.current.x + Math.sin(camAngleX.current) * Math.cos(camAngleY.current) * camDistance;
-    const targetCamY = position.current.y + Math.sin(camAngleY.current) * camDistance + 1.2;
-    const targetCamZ = position.current.z + Math.cos(camAngleX.current) * Math.cos(camAngleY.current) * camDistance;
+    const camDistance = isPortrait ? 3.05 : 2.65;
+    let targetCamX = position.current.x + Math.sin(camAngleX.current) * Math.cos(camAngleY.current) * camDistance;
+    const targetCamY = position.current.y + Math.sin(camAngleY.current) * camDistance + 0.96;
+    let targetCamZ = position.current.z + Math.cos(camAngleX.current) * Math.cos(camAngleY.current) * camDistance;
 
-    camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), delta * 6);
-    camera.lookAt(position.current.x, position.current.y + 0.85, position.current.z);
+    // 법당 내부에 있을 때 카메라가 벽 바깥으로 빠져 벽이 시야를 가리지 않도록 실내 경계 내로 부드럽게 제한
+    const isPlayerInHall =
+      Math.abs(position.current.x) <= 6.6 && position.current.z >= -6.6 && position.current.z <= 6.1;
+    if (isPlayerInHall) {
+      targetCamX = Math.max(-6.25, Math.min(6.25, targetCamX));
+      targetCamZ = Math.max(-6.3, targetCamZ);
+      if (Math.abs(targetCamX) > 1.7) {
+        targetCamZ = Math.min(5.95, targetCamZ);
+      }
+    }
+
+    camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), Math.min(1, delta * 8));
+    camera.lookAt(position.current.x, position.current.y + 0.82, position.current.z);
 
     // 6. 멀티플레이어 위치 및 상태 실시간 브로드캐스트
     multiplayer.broadcastState({
@@ -1462,8 +1473,8 @@ export const Character: React.FC = () => {
         </Html>
       )}
 
-      {/* 머리 위 내 호칭 명찰 (기존 대비 2배 확대: distanceFactor 5.0, fontSize 14) */}
-      <Html position={[0, 1.26, 0]} center distanceFactor={5.0}>
+      {/* 머리 위 내 호칭 명찰 (가까워진 카메라 거리에 맞춰 균형 있게 조정) */}
+      <Html position={[0, 1.26, 0]} center distanceFactor={3.4}>
         <div
           style={{
             backgroundColor: 'rgba(15, 23, 42, 0.72)',

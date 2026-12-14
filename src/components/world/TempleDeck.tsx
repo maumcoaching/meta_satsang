@@ -150,10 +150,9 @@ export const TempleDeck: React.FC = () => {
   // 중앙 통로(어도: 폭 3m)를 기준으로 좌우 3열씩, 절(배례)하기에 넉넉한 1.8m 행간 간격
   // =========================================================================
   const cushions = useMemo(() => {
-    const list: { x: number; z: number; color: string; id: number }[] = [];
+    const list: { x: number; z: number; id: number }[] = [];
     const colX = [-4.6, -3.1, -1.6, 1.6, 3.1, 4.6]; // 6열
     const rowZ = [3.8, 2.0, 0.2, -1.6, -3.4];        // 5행 (절하기 넉넉한 1.8m 간격)
-    const colors = ['#7f1d1d', '#1e293b', '#854d0e', '#7f1d1d', '#1e293b', '#854d0e'];
 
     let count = 0;
     for (let r = 0; r < rowZ.length; r++) {
@@ -161,12 +160,85 @@ export const TempleDeck: React.FC = () => {
         list.push({
           x: colX[c],
           z: rowZ[r],
-          color: colors[(r + c) % colors.length],
           id: count++,
         });
       }
     }
     return list;
+  }, []);
+
+  // 법당 내부 정면 좌우에 거는 한국 전통 연꽃등 지오메트리 및 좌우 현수선 줄·배치 데이터
+  const { hallLotusBodyGeo, hallLotusPetalGeo, hallLanternRopes, hallLanterns } = useMemo(() => {
+    const bodyPts: THREE.Vector2[] = [
+      new THREE.Vector2(0.048, -0.11),
+      new THREE.Vector2(0.098, -0.092),
+      new THREE.Vector2(0.132, -0.048),
+      new THREE.Vector2(0.138, 0.0),
+      new THREE.Vector2(0.126, 0.052),
+      new THREE.Vector2(0.09, 0.092),
+      new THREE.Vector2(0.052, 0.11),
+    ];
+    const bGeo = new THREE.LatheGeometry(bodyPts, 10);
+    bGeo.computeVertexNormals();
+
+    const petalPts: THREE.Vector2[] = [
+      new THREE.Vector2(0.084, -0.075),
+      new THREE.Vector2(0.138, -0.035),
+      new THREE.Vector2(0.148, 0.012),
+      new THREE.Vector2(0.134, 0.04),
+    ];
+    const pGeo = new THREE.LatheGeometry(petalPts, 8);
+    pGeo.computeVertexNormals();
+
+    const colors = ['#f472b6', '#facc15', '#fb923c', '#4ade80', '#fffbeb', '#60a5fa'];
+    const lineZ = -4.55;
+    const endY = 3.74;
+    const sag = 0.22;
+
+    const spans: [number, number][] = [
+      [-6.35, -1.75], // 법당 정면 좌측 연등 줄
+      [1.75, 6.35],   // 법당 정면 우측 연등 줄
+    ];
+
+    const ropes: THREE.TubeGeometry[] = [];
+    const items: { x: number; y: number; z: number; color: string; id: number }[] = [];
+    let idx = 0;
+
+    spans.forEach(([x1, x2]) => {
+      const start = new THREE.Vector3(x1, endY, lineZ);
+      const end = new THREE.Vector3(x2, endY, lineZ);
+
+      const curvePts: THREE.Vector3[] = [];
+      for (let s = 0; s <= 18; s++) {
+        const t = s / 18;
+        const pt = new THREE.Vector3().lerpVectors(start, end, t);
+        pt.y -= 4 * sag * t * (1 - t);
+        curvePts.push(pt);
+      }
+      ropes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts), 20, 0.011, 6, false));
+
+      // 각 측면에 9개씩 균일한 간격(~0.52m)으로 배치
+      const count = 9;
+      for (let k = 0; k < count; k++) {
+        const t = 0.06 + (k / (count - 1)) * 0.88;
+        const pt = new THREE.Vector3().lerpVectors(start, end, t);
+        pt.y -= 4 * sag * t * (1 - t);
+        items.push({
+          x: pt.x,
+          y: pt.y,
+          z: pt.z,
+          color: colors[idx % colors.length],
+          id: idx++,
+        });
+      }
+    });
+
+    return {
+      hallLotusBodyGeo: bGeo,
+      hallLotusPetalGeo: pGeo,
+      hallLanternRopes: ropes,
+      hallLanterns: items,
+    };
   }, []);
 
   // 전통 목재 및 석조 재질 캐싱
@@ -552,34 +624,123 @@ export const TempleDeck: React.FC = () => {
       </group>
 
       {/* ===================================================================
-          7. 좌복 30장 (6열 x 5행 - 절/오체투지 공간이 확보된 정돈된 배치)
+          7. 좌복 30장 (6열 x 5행 - 노란 크리미한 색상의 정갈한 사각형 방석)
          =================================================================== */}
       {cushions.map((c) => (
         <group
           key={c.id}
-          position={[c.x, 0.48, c.z]}
+          position={[c.x, 0.45, c.z]}
           onClick={(e) => {
             e.stopPropagation();
             sound.playMoktak();
           }}
         >
-          {/* 하단 사각 누빔 받침 매트 (폭 0.76m x 깊이 0.76m) */}
-          <mesh position={[0, 0.025, 0]} receiveShadow castShadow>
-            <boxGeometry args={[0.76, 0.05, 0.76]} />
-            <meshStandardMaterial color={c.color} roughness={0.88} />
+          {/* 하단 사각 방석 테두리 받침 (따뜻한 크림 옐로우 톤) */}
+          <mesh position={[0, 0.022, 0]} receiveShadow castShadow>
+            <boxGeometry args={[0.76, 0.044, 0.76]} />
+            <meshStandardMaterial color="#e8d294" roughness={0.86} />
           </mesh>
-          {/* 상단 둥근 명상 좌복 */}
-          <mesh position={[0, 0.07, 0]} receiveShadow castShadow>
-            <cylinderGeometry args={[0.26, 0.28, 0.05, 20]} />
-            <meshStandardMaterial color={c.color} roughness={0.92} />
+          {/* 상단 도톰한 사각형 크림 옐로우 명상 방석 */}
+          <mesh position={[0, 0.056, 0]} receiveShadow castShadow>
+            <boxGeometry args={[0.70, 0.042, 0.70]} />
+            <meshStandardMaterial color="#f6eac2" roughness={0.9} />
           </mesh>
-          {/* 좌복 테두리 금빛 누빔 스티치 라인 */}
-          <mesh position={[0, 0.052, 0]}>
-            <boxGeometry args={[0.72, 0.002, 0.72]} />
-            <meshBasicMaterial color="#d97706" />
+          {/* 사각 방석 가장자리 은은한 크림 골드 테두리 라인 */}
+          <mesh position={[0, 0.046, 0]}>
+            <boxGeometry args={[0.73, 0.004, 0.73]} />
+            <meshStandardMaterial color="#d9be75" roughness={0.85} />
+          </mesh>
+          {/* 정중앙 사각 방석 누빔 단추 포인트 */}
+          <mesh position={[0, 0.079, 0]}>
+            <cylinderGeometry args={[0.026, 0.028, 0.008, 12]} />
+            <meshStandardMaterial color="#d4b86a" roughness={0.85} />
           </mesh>
         </group>
       ))}
+
+      {/* ===================================================================
+          7-B. 법당 내부 정면 좌우 전통 오색 연등 (좌측 9개 + 우측 9개)
+         =================================================================== */}
+      <group>
+        {/* 천장 대들보에서 연등 줄 양끝을 매다는 수직 지지 줄 */}
+        {[-6.35, -1.75, 1.75, 6.35].map((sx, sIdx) => (
+          <mesh key={sIdx} position={[sx, 3.89, -4.55]}>
+            <cylinderGeometry args={[0.008, 0.008, 0.30, 6]} />
+            <meshBasicMaterial color="#475569" />
+          </mesh>
+        ))}
+
+        {/* 좌우 현수선 연등 줄 */}
+        {hallLanternRopes.map((geo, rIdx) => (
+          <mesh key={rIdx} geometry={geo}>
+            <meshStandardMaterial color="#334155" roughness={0.7} />
+          </mesh>
+        ))}
+
+        {/* 좌우 연등 은은한 보조 광원 */}
+        <pointLight position={[-4.0, 3.15, -4.55]} color="#fde68a" intensity={0.55} distance={6.5} decay={2} />
+        <pointLight position={[4.0, 3.15, -4.55]} color="#fde68a" intensity={0.55} distance={6.5} decay={2} />
+
+        {/* 18개 오색 전통 연꽃등 */}
+        {hallLanterns.map((ln) => (
+          <group
+            key={ln.id}
+            position={[ln.x, ln.y, ln.z]}
+            onClick={(e) => {
+              e.stopPropagation();
+              sound.playSingingBowl();
+            }}
+          >
+            {/* 고리 줄 */}
+            <mesh position={[0, -0.055, 0]}>
+              <cylinderGeometry args={[0.005, 0.005, 0.11, 6]} />
+              <meshBasicMaterial color="#475569" />
+            </mesh>
+            {/* 상단 금빛 갓 */}
+            <mesh position={[0, -0.115, 0]}>
+              <cylinderGeometry args={[0.038, 0.078, 0.036, 10]} />
+              <meshStandardMaterial color="#d97706" roughness={0.4} metalness={0.35} />
+            </mesh>
+            {/* 연꽃등 10각 몸체 */}
+            <mesh position={[0, -0.225, 0]} geometry={hallLotusBodyGeo}>
+              <meshStandardMaterial
+                color={ln.color}
+                emissive={ln.color}
+                emissiveIntensity={0.46}
+                roughness={0.42}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            {/* 연꽃잎 띠 */}
+            <mesh position={[0, -0.225, 0]} rotation={[0, Math.PI / 8, 0]} geometry={hallLotusPetalGeo}>
+              <meshStandardMaterial
+                color={ln.color}
+                emissive="#fff7ed"
+                emissiveIntensity={0.28}
+                roughness={0.5}
+                transparent
+                opacity={0.9}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            {/* 하단 금빛 받침 */}
+            <mesh position={[0, -0.338, 0]}>
+              <cylinderGeometry args={[0.066, 0.036, 0.032, 10]} />
+              <meshStandardMaterial color="#b45309" roughness={0.45} metalness={0.35} />
+            </mesh>
+            {/* 하단 노란 소원 꼬리표 */}
+            <mesh position={[0, -0.43, 0]}>
+              <boxGeometry args={[0.038, 0.16, 0.006]} />
+              <meshStandardMaterial
+                color="#fef08a"
+                emissive="#fde047"
+                emissiveIntensity={0.28}
+                roughness={0.55}
+              />
+            </mesh>
+          </group>
+        ))}
+      </group>
 
       {/* ===================================================================
           8. 법당 중앙 안쪽 불단 (수미단) & 인터랙티브 헌향(향 피우기) 시스템
@@ -821,7 +982,7 @@ export const TempleDeck: React.FC = () => {
       </group>
 
       {/* ===================================================================
-          12. 법당 좌측 입구 앞 '사단법인 삿상명상' 원목 입간판 (높이 약 1m 규격)
+          12. 법당 좌측 입구 앞 '사단법인 삿상명상' 원목 입간판 (두 기둥으로 1m 높여 세움)
          =================================================================== */}
       <group
         position={[-3.2, 0, 7.8]}
@@ -830,33 +991,46 @@ export const TempleDeck: React.FC = () => {
           sound.playSingingBowl();
         }}
       >
-        {/* 하단 화강암 받침석 */}
-        <mesh position={[0, 0.06, 0]} castShadow receiveShadow material={stoneBaseMaterial}>
-          <boxGeometry args={[0.92, 0.12, 0.36]} />
+        {/* 하단 화강암 받침석 & 좌우 기둥 주춧돌 */}
+        <mesh position={[0, 0.07, 0]} castShadow receiveShadow material={stoneBaseMaterial}>
+          <boxGeometry args={[1.08, 0.14, 0.40]} />
         </mesh>
-        {/* 좌우 원목 지주 기둥 */}
-        <mesh position={[-0.38, 0.62, 0]} castShadow material={woodPillarMaterial}>
-          <boxGeometry args={[0.07, 1.12, 0.09]} />
+        <mesh position={[-0.41, 0.17, 0]} castShadow receiveShadow material={stoneBaseMaterial}>
+          <boxGeometry args={[0.18, 0.08, 0.20]} />
         </mesh>
-        <mesh position={[0.38, 0.62, 0]} castShadow material={woodPillarMaterial}>
-          <boxGeometry args={[0.07, 1.12, 0.09]} />
+        <mesh position={[0.41, 0.17, 0]} castShadow receiveShadow material={stoneBaseMaterial}>
+          <boxGeometry args={[0.18, 0.08, 0.20]} />
         </mesh>
-        {/* 간판 원목 테두리 몸판 (세로 1.04m x 가로 0.72m) */}
-        <mesh position={[0, 0.64, 0]} castShadow>
+
+        {/* 좌우 튼튼한 원목 기둥 2개 (바닥에서 2.22m 높이까지 뻗어 간판을 1m 높여 지지) */}
+        <mesh position={[-0.41, 1.18, 0]} castShadow material={woodPillarMaterial}>
+          <boxGeometry args={[0.095, 2.04, 0.11]} />
+        </mesh>
+        <mesh position={[0.41, 1.18, 0]} castShadow material={woodPillarMaterial}>
+          <boxGeometry args={[0.095, 2.04, 0.11]} />
+        </mesh>
+
+        {/* 두 기둥 사이 간판 하단 가로 받침 보 (안정감 있는 목조 구조) */}
+        <mesh position={[0, 1.09, 0]} castShadow material={woodPillarMaterial}>
+          <boxGeometry args={[0.82, 0.07, 0.09]} />
+        </mesh>
+
+        {/* 간판 원목 테두리 몸판 (기존 y=0.64 -> y=1.64로 1m 상향, 세로 1.04m x 가로 0.74m) */}
+        <mesh position={[0, 1.64, 0]} castShadow>
           <boxGeometry args={[0.74, 1.04, 0.06]} />
           <meshStandardMaterial color="#27382b" roughness={0.8} />
         </mesh>
-        {/* 상단 작은 원목 비가림 처마 캡 */}
-        <mesh position={[0, 1.18, 0]} castShadow material={woodPillarMaterial}>
-          <boxGeometry args={[0.88, 0.05, 0.16]} />
+        {/* 상단 원목 비가림 처마 캡 */}
+        <mesh position={[0, 2.21, 0]} castShadow material={woodPillarMaterial}>
+          <boxGeometry args={[1.04, 0.06, 0.22]} />
         </mesh>
         {/* 전면 '사단법인 삿상명상' 이미지 (세로 1.0m x 가로 0.68m) */}
-        <mesh position={[0, 0.64, 0.032]}>
+        <mesh position={[0, 1.64, 0.032]}>
           <planeGeometry args={[0.68, 1.0]} />
           <meshBasicMaterial map={satsangSignTexture} />
         </mesh>
         {/* 후면에도 동일하게 보이도록 배치 */}
-        <mesh position={[0, 0.64, -0.032]} rotation={[0, Math.PI, 0]}>
+        <mesh position={[0, 1.64, -0.032]} rotation={[0, Math.PI, 0]}>
           <planeGeometry args={[0.68, 1.0]} />
           <meshBasicMaterial map={satsangSignTexture} />
         </mesh>

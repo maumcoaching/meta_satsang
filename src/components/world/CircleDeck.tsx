@@ -232,7 +232,7 @@ const WishLanternDisplay: React.FC<{
       const startDrop = (1 - easedRise) * 1.45;
       tagGroupRef.current.position.set(
         placement.x,
-        placement.y - 0.56 - startDrop,
+        placement.y - 0.64 - startDrop,
         placement.z
       );
       tagGroupRef.current.rotation.set(
@@ -271,10 +271,10 @@ const WishLanternDisplay: React.FC<{
       {/* 소원이 담긴 연등을 감싸는 따뜻한 금빛 후광 오라 */}
       <mesh
         ref={auraRef}
-        position={[placement.x, placement.y - 0.23, placement.z]}
+        position={[placement.x, placement.y - 0.25, placement.z]}
         onClick={handleOpen}
       >
-        <sphereGeometry args={[0.21, 14, 12]} />
+        <sphereGeometry args={[0.24, 14, 12]} />
         <meshBasicMaterial
           color="#fde047"
           transparent
@@ -287,7 +287,7 @@ const WishLanternDisplay: React.FC<{
       {/* 연등 아래 매달린 실제 전통 한지 세로 소원 띠지 (클릭하면 크게 확대) */}
       <group
         ref={tagGroupRef}
-        position={[placement.x, placement.y - 0.56, placement.z]}
+        position={[placement.x, placement.y - 0.64, placement.z]}
         onClick={handleOpen}
       >
         {/* 띠지 상단 금빛 매듭 */}
@@ -354,10 +354,49 @@ export const CircleDeck: React.FC<Props> = ({
     return new Set(wishes.map((w) => w.lanternIndex));
   }, [wishes]);
 
-  const lanternBodyRef = useRef<THREE.InstancedMesh>(null);
+  const lanternBodyRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const lanternPetalRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
   const lanternCapRef = useRef<THREE.InstancedMesh>(null);
+  const lanternBottomCapRef = useRef<THREE.InstancedMesh>(null);
   const lanternCordRef = useRef<THREE.InstancedMesh>(null);
   const lanternTagRef = useRef<THREE.InstancedMesh>(null);
+
+  // 연등 6색별 배치 인덱스 분류 (instanceColor 버그 없이 각 색상이 자기 색으로 환하게 발광)
+  const lanternsByColor = useMemo(() => {
+    const groups: LanternPlacement[][] = PALETTE_HEX.map(() => []);
+    SEOWON_LANTERN_PLACEMENTS.forEach((lp) => {
+      groups[lp.index % PALETTE_HEX.length].push(lp);
+    });
+    return groups;
+  }, []);
+
+  // 한국 전통 연꽃등(연등) 곡선 실루엣 지오메트리 (LatheGeometry로 풍만한 연꽃등 형태 구현)
+  const { lotusBodyGeo, lotusPetalRingGeo } = useMemo(() => {
+    // 1. 풍만하고 우아한 전통 연등 몸통 (최대 지름 약 0.30m, 높이 약 0.25m)
+    const bodyPts: THREE.Vector2[] = [
+      new THREE.Vector2(0.055, -0.125),
+      new THREE.Vector2(0.11, -0.105),
+      new THREE.Vector2(0.148, -0.055),
+      new THREE.Vector2(0.156, 0.0),
+      new THREE.Vector2(0.142, 0.06),
+      new THREE.Vector2(0.102, 0.105),
+      new THREE.Vector2(0.058, 0.125),
+    ];
+    const bGeo = new THREE.LatheGeometry(bodyPts, 10); // 10각 면 분할로 연등 특유의 주름진 각이 살아남
+    bGeo.computeVertexNormals();
+
+    // 2. 연등 허리를 감싸며 위로 피어오른 연꽃잎 띠 실루엣
+    const petalPts: THREE.Vector2[] = [
+      new THREE.Vector2(0.095, -0.085),
+      new THREE.Vector2(0.155, -0.04),
+      new THREE.Vector2(0.168, 0.015),
+      new THREE.Vector2(0.152, 0.045),
+    ];
+    const pGeo = new THREE.LatheGeometry(petalPts, 8);
+    pGeo.computeVertexNormals();
+
+    return { lotusBodyGeo: bGeo, lotusPetalRingGeo: pGeo };
+  }, []);
 
   // 0. 서원동산 중심 반경 3m & 파란 기둥 지름 2m 자연 잔디 고해상도 캔버스 텍스처
   const centerGrassTexture = useMemo(() => {
@@ -453,51 +492,73 @@ export const CircleDeck: React.FC<Props> = ({
     return ropes;
   }, [deckHeight]);
 
-  // 4. InstancedMesh 초기 배치 및 색상 설정 (총 144개 연등)
+  // 4. InstancedMesh 초기 배치 및 색상별 연등 배치 (총 144개 전통 연꽃등)
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
   useEffect(() => {
-    const body = lanternBodyRef.current;
     const cap = lanternCapRef.current;
+    const bottomCap = lanternBottomCapRef.current;
     const cord = lanternCordRef.current;
     const tag = lanternTagRef.current;
-    if (!body || !cap || !cord || !tag) return;
+    if (!cap || !bottomCap || !cord || !tag) return;
 
     SEOWON_LANTERN_PLACEMENTS.forEach((lp, i) => {
+      // 줄에서 내려오는 고리줄
       dummy.position.set(lp.x, lp.y - 0.06, lp.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       cord.setMatrixAt(i, dummy.matrix);
 
+      // 연등 상단 금빛 갓
       dummy.position.set(lp.x, lp.y - 0.125, lp.z);
       dummy.updateMatrix();
       cap.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(lp.x, lp.y - 0.23, lp.z);
-      dummy.scale.set(1.0, 0.86, 1.0);
+      // 연등 하단 금빛 받침
+      dummy.position.set(lp.x, lp.y - 0.375, lp.z);
       dummy.updateMatrix();
-      body.setMatrixAt(i, dummy.matrix);
-      body.setColorAt(i, lp.color);
+      bottomCap.setMatrixAt(i, dummy.matrix);
 
       // 소원 띠지가 따로 달린 연등은 기본 작은 꼬리표를 숨김(scale 0)
       if (wishLanternIndexSet.has(i)) {
-        dummy.position.set(lp.x, lp.y - 0.42, lp.z);
+        dummy.position.set(lp.x, lp.y - 0.48, lp.z);
         dummy.scale.set(0, 0, 0);
       } else {
-        dummy.position.set(lp.x, lp.y - 0.42, lp.z);
+        dummy.position.set(lp.x, lp.y - 0.48, lp.z);
         dummy.scale.set(1, 1, 1);
       }
       dummy.updateMatrix();
       tag.setMatrixAt(i, dummy.matrix);
     });
 
+    // 6가지 전통 연등 색상 그룹별 몸체 및 연꽃잎 띠 배치
+    lanternsByColor.forEach((groupList, colorIdx) => {
+      const bodyMesh = lanternBodyRefs.current[colorIdx];
+      const petalMesh = lanternPetalRefs.current[colorIdx];
+      if (!bodyMesh || !petalMesh) return;
+
+      groupList.forEach((lp, localIdx) => {
+        dummy.position.set(lp.x, lp.y - 0.25, lp.z);
+        dummy.rotation.set(0, (lp.index * 0.4) % Math.PI, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        bodyMesh.setMatrixAt(localIdx, dummy.matrix);
+
+        dummy.rotation.set(0, (lp.index * 0.4 + Math.PI / 8) % Math.PI, 0);
+        dummy.updateMatrix();
+        petalMesh.setMatrixAt(localIdx, dummy.matrix);
+      });
+
+      bodyMesh.instanceMatrix.needsUpdate = true;
+      petalMesh.instanceMatrix.needsUpdate = true;
+    });
+
     cord.instanceMatrix.needsUpdate = true;
     cap.instanceMatrix.needsUpdate = true;
-    body.instanceMatrix.needsUpdate = true;
-    if (body.instanceColor) body.instanceColor.needsUpdate = true;
+    bottomCap.instanceMatrix.needsUpdate = true;
     tag.instanceMatrix.needsUpdate = true;
-  }, [dummy, wishLanternIndexSet]);
+  }, [dummy, wishLanternIndexSet, lanternsByColor]);
 
   // 5. 기본 연등 하단 꼬리표가 산들바람에 살랑살랑 흔들리는 애니메이션
   useFrame((state) => {
@@ -508,14 +569,14 @@ export const CircleDeck: React.FC<Props> = ({
     for (let i = 0; i < SEOWON_LANTERN_PLACEMENTS.length; i++) {
       const lp = SEOWON_LANTERN_PLACEMENTS[i];
       if (wishLanternIndexSet.has(i)) {
-        dummy.position.set(lp.x, lp.y - 0.42, lp.z);
+        dummy.position.set(lp.x, lp.y - 0.48, lp.z);
         dummy.scale.set(0, 0, 0);
         dummy.updateMatrix();
         tag.setMatrixAt(i, dummy.matrix);
         continue;
       }
       const sway = Math.sin(time * 2.1 + lp.phase) * 0.12;
-      dummy.position.set(lp.x + sway * 0.04, lp.y - 0.42, lp.z);
+      dummy.position.set(lp.x + sway * 0.04, lp.y - 0.48, lp.z);
       dummy.rotation.set(0, (i * 0.6) % Math.PI, sway);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -627,42 +688,82 @@ export const CircleDeck: React.FC<Props> = ({
         </mesh>
       ))}
 
-      {/* 4-E. 기둥 사이 줄에 0.5m 간격으로 걸린 오색 전통 연등 (InstancedMesh 고성능 렌더링) */}
+      {/* 4-E. 기둥 사이 줄에 0.5m 간격으로 걸린 오색 전통 연꽃등 (frustumCulled={false}로 어느 각도에서도 항상 선명하게 표시) */}
       <instancedMesh
         ref={lanternCordRef}
         args={[undefined, undefined, SEOWON_LANTERN_PLACEMENTS.length]}
+        frustumCulled={false}
       >
-        <cylinderGeometry args={[0.005, 0.005, 0.12, 5]} />
+        <cylinderGeometry args={[0.006, 0.006, 0.12, 6]} />
         <meshBasicMaterial color="#475569" />
       </instancedMesh>
 
+      {/* 연등 상단 금빛 갓 */}
       <instancedMesh
         ref={lanternCapRef}
         args={[undefined, undefined, SEOWON_LANTERN_PLACEMENTS.length]}
+        frustumCulled={false}
       >
-        <cylinderGeometry args={[0.04, 0.075, 0.035, 10]} />
-        <meshStandardMaterial color="#d97706" roughness={0.45} metalness={0.35} />
+        <cylinderGeometry args={[0.042, 0.088, 0.042, 10]} />
+        <meshStandardMaterial color="#d97706" roughness={0.4} metalness={0.35} />
       </instancedMesh>
 
+      {/* 연등 하단 금빛 받침 */}
       <instancedMesh
-        ref={lanternBodyRef}
+        ref={lanternBottomCapRef}
         args={[undefined, undefined, SEOWON_LANTERN_PLACEMENTS.length]}
+        frustumCulled={false}
       >
-        <sphereGeometry args={[0.125, 12, 10]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          emissive="#fff3d6"
-          emissiveIntensity={0.35}
-          roughness={0.45}
-        />
+        <cylinderGeometry args={[0.075, 0.04, 0.036, 10]} />
+        <meshStandardMaterial color="#b45309" roughness={0.45} metalness={0.35} />
       </instancedMesh>
 
+      {/* 6가지 전통 사찰 오색 연꽃등 몸체 + 연꽃잎 띠 */}
+      {PALETTE_HEX.map((hex, colorIdx) => (
+        <React.Fragment key={hex}>
+          <instancedMesh
+            ref={(el) => {
+              lanternBodyRefs.current[colorIdx] = el;
+            }}
+            args={[lotusBodyGeo, undefined, lanternsByColor[colorIdx].length]}
+            frustumCulled={false}
+          >
+            <meshStandardMaterial
+              color={hex}
+              emissive={hex}
+              emissiveIntensity={0.42}
+              roughness={0.42}
+              side={THREE.DoubleSide}
+            />
+          </instancedMesh>
+          <instancedMesh
+            ref={(el) => {
+              lanternPetalRefs.current[colorIdx] = el;
+            }}
+            args={[lotusPetalRingGeo, undefined, lanternsByColor[colorIdx].length]}
+            frustumCulled={false}
+          >
+            <meshStandardMaterial
+              color={hex}
+              emissive="#fff7ed"
+              emissiveIntensity={0.28}
+              roughness={0.5}
+              transparent
+              opacity={0.9}
+              side={THREE.DoubleSide}
+            />
+          </instancedMesh>
+        </React.Fragment>
+      ))}
+
+      {/* 기본 연등 하단 노란 꼬리표 */}
       <instancedMesh
         ref={lanternTagRef}
         args={[undefined, undefined, SEOWON_LANTERN_PLACEMENTS.length]}
+        frustumCulled={false}
       >
-        <boxGeometry args={[0.035, 0.17, 0.005]} />
-        <meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={0.2} roughness={0.6} />
+        <boxGeometry args={[0.042, 0.19, 0.006]} />
+        <meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={0.25} roughness={0.55} />
       </instancedMesh>
 
       {/* 4-F. 소원이 적힌 연등들의 실제 3D 전통 한지 세로 소원 띠지 & 금빛 오라 */}

@@ -587,13 +587,7 @@ export const CircleDeck: React.FC<Props> = ({
         />
       </mesh>
 
-      {/* 2. 데크 외곽 테두리 마감 턱 (짙은 원목 코핑) */}
-      <mesh position={[0, deckHeight + 0.01, 0]} receiveShadow>
-        <ringGeometry args={[radius - 0.35, radius, 64]} />
-        <meshStandardMaterial color="#b38a60" roughness={0.7} side={THREE.DoubleSide} />
-      </mesh>
-
-      {/* 3. 데크 바닥의 동심원 널판 이음새 라인 */}
+      {/* 2. 데크 바닥의 동심원 널판 이음새 라인 */}
       {ringSteps.map((r, idx) => (
         <mesh key={idx} rotation={[-Math.PI / 2, 0, 0]} position={[0, deckHeight + 0.005, 0]}>
           <ringGeometry args={[r - 0.02, r + 0.02, 64]} />

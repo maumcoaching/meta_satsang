@@ -234,6 +234,104 @@ export function subscribeWishViewer(cb: (wish: WishLanternItem) => void) {
   };
 }
 
+// =========================================================================
+// 금강좌 앞 노란 단상 잔디 & 발원초 밝히기 공유 상태
+// =========================================================================
+export interface WishCandleItem {
+  id: string;
+  slotIndex: number;
+  text: string;
+  author: string;
+  createdAt: number;
+  justCreated?: boolean;
+}
+
+const CANDLE_STORAGE_KEY = 'sansa_geumgang_candles_v1';
+
+function loadSavedCandles(): WishCandleItem[] {
+  try {
+    const raw = localStorage.getItem(CANDLE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter(
+        (c) =>
+          c &&
+          typeof c.id === 'string' &&
+          typeof c.slotIndex === 'number' &&
+          typeof c.text === 'string'
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [];
+}
+
+function saveCandles(list: WishCandleItem[]) {
+  try {
+    const clean = list.map(({ justCreated: _ignore, ...rest }) => rest);
+    localStorage.setItem(CANDLE_STORAGE_KEY, JSON.stringify(clean.slice(-24)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let onCandleGrass = false;
+const candleGrassListeners = new Set<(onGrass: boolean) => void>();
+
+export function setOnCandleGrass(active: boolean) {
+  if (onCandleGrass !== active) {
+    onCandleGrass = active;
+    for (const cb of candleGrassListeners) cb(active);
+  }
+}
+
+export function subscribeOnCandleGrass(cb: (onGrass: boolean) => void) {
+  candleGrassListeners.add(cb);
+  cb(onCandleGrass);
+  return () => {
+    candleGrassListeners.delete(cb);
+  };
+}
+
+let candleList: WishCandleItem[] = loadSavedCandles();
+const candleListListeners = new Set<(candles: WishCandleItem[]) => void>();
+
+export function getWishCandles(): WishCandleItem[] {
+  return candleList;
+}
+
+export function addWishCandle(item: WishCandleItem) {
+  if (candleList.some((c) => c.id === item.id)) return;
+  // 같은 슬롯에 기존 초가 있으면 새 발원초로 자연스럽게 교체 (최대 24개 유지)
+  const filtered = candleList.filter((c) => c.slotIndex !== item.slotIndex);
+  candleList = [...filtered, item];
+  saveCandles(candleList);
+  for (const cb of candleListListeners) cb(candleList);
+}
+
+export function subscribeWishCandles(cb: (candles: WishCandleItem[]) => void) {
+  candleListListeners.add(cb);
+  cb(candleList);
+  return () => {
+    candleListListeners.delete(cb);
+  };
+}
+
+const candleViewerListeners = new Set<(candle: WishCandleItem) => void>();
+
+export function openCandleViewer(candle: WishCandleItem) {
+  for (const cb of candleViewerListeners) cb(candle);
+}
+
+export function subscribeCandleViewer(cb: (candle: WishCandleItem) => void) {
+  candleViewerListeners.add(cb);
+  return () => {
+    candleViewerListeners.delete(cb);
+  };
+}
+
 export function usePlayerControls() {
   const controls = useRef(sharedControls);
 

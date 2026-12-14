@@ -14,8 +14,14 @@ import {
   getWishLanterns,
   subscribeWishViewer,
   WishLanternItem,
+  subscribeOnCandleGrass,
+  addWishCandle,
+  getWishCandles,
+  subscribeCandleViewer,
+  WishCandleItem,
 } from '../player/usePlayerControls';
 import { pickLanternIndexForPillar } from '../world/CircleDeck';
+import { pickNextCandleSlot } from '../world/Geumgangjwa';
 
 const ZEN_MESSAGES = [
   '지나간 일에 얽매이지 말고, 오지 않은 일에 불안해하지 마라. 지금 이 순간 여기에 머물라.',
@@ -54,6 +60,10 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
   const [showWishModal, setShowWishModal] = useState(false);
   const [wishInput, setWishInput] = useState('');
   const [viewingWish, setViewingWish] = useState<WishLanternItem | null>(null);
+  const [onCandleGrass, setOnCandleGrassState] = useState(false);
+  const [showCandleModal, setShowCandleModal] = useState(false);
+  const [candleInput, setCandleInput] = useState('');
+  const [viewingCandle, setViewingCandle] = useState<WishCandleItem | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [isShortScreen, setIsShortScreen] = useState(false);
   const [isNarrowScreen, setIsNarrowScreen] = useState(false);
@@ -98,6 +108,15 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
     const unsubWishViewer = subscribeWishViewer((wish) => {
       setViewingWish(wish);
     });
+    const unsubCandleGrass = subscribeOnCandleGrass((onGrass) => {
+      setOnCandleGrassState(onGrass);
+      if (!onGrass) {
+        setShowCandleModal(false);
+      }
+    });
+    const unsubCandleViewer = subscribeCandleViewer((candle) => {
+      setViewingCandle(candle);
+    });
     let guideTimer: number | null = null;
     const unsubZone = subscribeStreamZone((inZone) => {
       setInStreamZone(inZone);
@@ -127,6 +146,8 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
       unsubTour();
       unsubWishPillar();
       unsubWishViewer();
+      unsubCandleGrass();
+      unsubCandleViewer();
       unsubZone();
       if (guideTimer !== null) window.clearTimeout(guideTimer);
     };
@@ -180,6 +201,27 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
     sound.playSingingBowl();
     setWishInput('');
     setShowWishModal(false);
+  };
+
+  const handleSubmitCandle = () => {
+    const trimmed = candleInput.trim();
+    if (!trimmed) return;
+
+    const slotIndex = pickNextCandleSlot(getWishCandles());
+    const newCandle: WishCandleItem = {
+      id: `candle_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      slotIndex,
+      text: trimmed.slice(0, 30),
+      author: nickname || '수행자',
+      createdAt: Date.now(),
+      justCreated: true,
+    };
+
+    addWishCandle(newCandle);
+    multiplayer.broadcastCandle(newCandle);
+    sound.playSingingBowl();
+    setCandleInput('');
+    setShowCandleModal(false);
   };
 
   const handleLaunchBoat = (label: '분노' | '두려움') => {
@@ -637,6 +679,47 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
           >
             <span>🏮</span>
             <span>연등 띠지에 소원 쓰기</span>
+          </button>
+        </div>
+      )}
+
+      {/* 1-D. 금강좌 앞 노란 단상 잔디 위에 올라섰을 때 나타나는 '발원초 밝히기' 버튼 */}
+      {hasStarted && !tourStatus.active && onCandleGrass && !showCandleModal && (
+        <div
+          style={{
+            position: 'absolute',
+            top: `calc(env(safe-area-inset-top, 0px) + ${isNarrowScreen ? 62 : 70}px)`,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            pointerEvents: 'auto',
+            zIndex: 27,
+          }}
+        >
+          <button
+            onClick={() => {
+              setCandleInput('');
+              setShowCandleModal(true);
+            }}
+            style={{
+              padding: '10px 22px',
+              borderRadius: 999,
+              background: 'linear-gradient(135deg, #ca8a04 0%, #854d0e 100%)',
+              color: '#fefce8',
+              border: '1.5px solid #fde047',
+              boxShadow: '0 6px 22px rgba(202, 138, 4, 0.45), 0 0 14px rgba(253, 224, 71, 0.3)',
+              fontSize: 14,
+              fontWeight: 700,
+              fontFamily: "'Noto Serif KR', serif",
+              letterSpacing: 1.5,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+            }}
+          >
+            <span>🕯️</span>
+            <span>발원초 밝히기</span>
           </button>
         </div>
       )}
@@ -1410,6 +1493,288 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
               }}
             >
               함께 축원하기
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 8. 금강좌 앞 노란 단상 '발원초 밝히기' 소원 작성 모달 */}
+      {hasStarted && showCandleModal && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.56)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+            padding: 18,
+            zIndex: 60,
+          }}
+          onClick={() => setShowCandleModal(false)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitCandle();
+            }}
+            style={{
+              width: '100%',
+              maxWidth: 380,
+              maxHeight: '100%',
+              overflowY: 'auto',
+              background: 'linear-gradient(180deg, #fffef7 0%, #fef3c7 100%)',
+              borderRadius: 22,
+              padding: '24px 22px 20px',
+              boxShadow: '0 24px 52px rgba(0, 0, 0, 0.42), 0 0 28px rgba(250, 204, 21, 0.25)',
+              position: 'relative',
+              border: '2px solid #ca8a04',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowCandleModal(false)}
+              style={{
+                position: 'absolute',
+                top: 14,
+                right: 14,
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                color: '#78716c',
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <span style={{ fontSize: 34, display: 'block', marginBottom: 6 }}>🕯️</span>
+            <h3
+              style={{
+                margin: '0 0 6px',
+                fontFamily: "'Noto Serif KR', serif",
+                fontSize: 20,
+                fontWeight: 700,
+                color: '#854d0e',
+              }}
+            >
+              발원초 밝히기
+            </h3>
+            <p
+              style={{
+                margin: '0 0 16px',
+                fontSize: 12.5,
+                color: '#57534e',
+                lineHeight: 1.6,
+                wordBreak: 'keep-all',
+              }}
+            >
+              소원을 적으면 전통 한지 띠지가 감긴 발원초가 금강좌 노란 단상 위에 환하게 밝혀지며, 초를 누르면 언제든 크게 볼 수 있습니다.
+            </p>
+
+            <input
+              type="text"
+              value={candleInput}
+              onChange={(e) => setCandleInput(e.target.value)}
+              maxLength={30}
+              autoFocus
+              placeholder="발원할 소원을 적어주세요 (최대 30자)"
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1.5px solid #ca8a04',
+                fontSize: 15,
+                color: '#1c1917',
+                backgroundColor: '#ffffff',
+                outline: 'none',
+                textAlign: 'center',
+                fontFamily: "'Noto Serif KR', serif",
+                marginBottom: 8,
+              }}
+            />
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 11,
+                color: '#78716c',
+                marginBottom: 16,
+                padding: '0 4px',
+              }}
+            >
+              <span>발원자 : {nickname}</span>
+              <span>{candleInput.trim().length} / 30자</span>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => setShowCandleModal(false)}
+                style={{
+                  flex: 1,
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  backgroundColor: '#e7e5e4',
+                  color: '#292524',
+                  border: 'none',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                닫기
+              </button>
+              <button
+                type="submit"
+                disabled={!candleInput.trim()}
+                style={{
+                  flex: 1.6,
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  background: candleInput.trim()
+                    ? 'linear-gradient(135deg, #ca8a04 0%, #854d0e 100%)'
+                    : '#d6d3d1',
+                  color: candleInput.trim() ? '#fefce8' : '#78716c',
+                  border: candleInput.trim() ? '1.5px solid #fde047' : 'none',
+                  fontSize: 14,
+                  fontWeight: 700,
+                  fontFamily: "'Noto Serif KR', serif",
+                  cursor: candleInput.trim() ? 'pointer' : 'not-allowed',
+                }}
+              >
+                🕯️ 발원초 밝히기
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 9. 밝혀진 발원초 클릭 시 한지 발원지를 크게 펼쳐 보여주는 감상 모달 */}
+      {viewingCandle && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.58)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+            padding: 20,
+            zIndex: 60,
+          }}
+          onClick={() => setViewingCandle(null)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 320,
+              maxHeight: '100%',
+              overflowY: 'auto',
+              background: 'linear-gradient(180deg, #fffef7 0%, #fef3c7 65%, #fde68a 100%)',
+              borderRadius: 18,
+              padding: '28px 24px 24px',
+              boxShadow: '0 24px 56px rgba(0, 0, 0, 0.45), 0 0 32px rgba(250, 204, 21, 0.32)',
+              position: 'relative',
+              border: '3px double #b45309',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setViewingCandle(null)}
+              style={{
+                position: 'absolute',
+                top: 12,
+                right: 12,
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                color: '#78350f',
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <div style={{ fontSize: 32, marginBottom: 4 }}>🕯️</div>
+            <div
+              style={{
+                fontSize: 12,
+                color: '#b45309',
+                fontWeight: 700,
+                letterSpacing: 3,
+                fontFamily: "'Noto Serif KR', serif",
+                marginBottom: 14,
+              }}
+            >
+              금강좌 발원초
+            </div>
+
+            <div
+              style={{
+                height: 1,
+                background: 'linear-gradient(to right, transparent, rgba(180,83,9,0.45), transparent)',
+                marginBottom: 18,
+              }}
+            />
+
+            <p
+              style={{
+                margin: '0 0 20px',
+                fontFamily: "'Noto Serif KR', serif",
+                fontSize: 21,
+                fontWeight: 700,
+                lineHeight: 1.7,
+                color: '#1c1917',
+                wordBreak: 'keep-all',
+              }}
+            >
+              “{viewingCandle.text}”
+            </p>
+
+            <div
+              style={{
+                height: 1,
+                background: 'linear-gradient(to right, transparent, rgba(180,83,9,0.35), transparent)',
+                marginBottom: 14,
+              }}
+            />
+
+            <div
+              style={{
+                fontFamily: "'Noto Serif KR', serif",
+                fontSize: 14,
+                fontWeight: 600,
+                color: '#78350f',
+                marginBottom: 18,
+              }}
+            >
+              🪷 {viewingCandle.author}
+            </div>
+
+            <button
+              onClick={() => setViewingCandle(null)}
+              style={{
+                padding: '9px 22px',
+                borderRadius: 999,
+                backgroundColor: '#854d0e',
+                color: '#fefce8',
+                border: '1px solid #fde047',
+                fontSize: 13,
+                fontWeight: 600,
+                fontFamily: "'Noto Serif KR', serif",
+                cursor: 'pointer',
+              }}
+            >
+              함께 발원하기
             </button>
           </div>
         </div>

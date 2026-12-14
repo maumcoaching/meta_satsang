@@ -9,6 +9,7 @@ import {
   setTourStatus,
   triggerBurnTissue,
   setActiveWishPillar,
+  setOnCandleGrass,
 } from './usePlayerControls';
 import { sound } from '../audio/SoundEffects';
 import { multiplayer } from '../multiplayer/MultiplayerService';
@@ -32,6 +33,7 @@ import {
   SEOWON_PILLAR_RADIUS,
   SEOWON_PILLAR_GRASS_RADIUS,
 } from '../world/CircleDeck';
+import { GEUMGANG_CANDLE_GRASS_BOUNDS } from '../world/Geumgangjwa';
 
 // 지형 및 건축물 높이 감지 함수 (단상/불단, 반가사유상 좌대, 금강좌 기단 등은 올라갈 수 없도록 제외)
 function getGroundHeight(x: number, z: number): number {
@@ -843,6 +845,15 @@ export const Character: React.FC = () => {
       }
     }
     setActiveWishPillar(steppedPillarId);
+
+    // 3-A0b. 금강좌 앞 노란 단상 잔디 위 올라섬 감지 ('발원초 밝히기' 버튼 표시용)
+    const isOnAltarGrass =
+      !tourActiveRef.current &&
+      position.current.x >= GEUMGANG_CANDLE_GRASS_BOUNDS.minX &&
+      position.current.x <= GEUMGANG_CANDLE_GRASS_BOUNDS.maxX &&
+      position.current.z >= GEUMGANG_CANDLE_GRASS_BOUNDS.minZ &&
+      position.current.z <= GEUMGANG_CANDLE_GRASS_BOUNDS.maxZ;
+    setOnCandleGrass(isOnAltarGrass);
 
     // 3-A1. 회향교 너머 모닥불 주변 나무 둥치 의자 6개 근접 감지 및 착석 시 위치·방향 정렬
     let closestSeat: CampfireSeat | null = null;

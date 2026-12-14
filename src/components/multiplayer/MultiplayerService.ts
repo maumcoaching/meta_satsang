@@ -1,5 +1,10 @@
 import { joinRoom } from 'trystero';
-import { addWishLantern, WishLanternItem } from '../player/usePlayerControls';
+import {
+  addWishLantern,
+  WishLanternItem,
+  addWishCandle,
+  WishCandleItem,
+} from '../player/usePlayerControls';
 
 export interface PlayerData {
   x: number;
@@ -56,6 +61,7 @@ class MultiplayerManager {
   private room: ReturnType<typeof joinRoom> | null = null;
   private playerAction: any = null;
   private wishAction: any = null;
+  private candleAction: any = null;
   private remotePlayers = new Map<string, RemotePlayer>();
   private listeners = new Set<(players: RemotePlayer[]) => void>();
   private countListeners = new Set<(count: number) => void>();
@@ -112,6 +118,13 @@ class MultiplayerManager {
       this.wishAction.onMessage((wish: WishLanternItem) => {
         if (wish && wish.id && wish.text) {
           addWishLantern({ ...wish, justCreated: true });
+        }
+      });
+
+      this.candleAction = this.room.makeAction('candle_sync');
+      this.candleAction.onMessage((candle: WishCandleItem) => {
+        if (candle && candle.id && candle.text) {
+          addWishCandle({ ...candle, justCreated: true });
         }
       });
 
@@ -206,6 +219,12 @@ class MultiplayerManager {
   public broadcastWish(wish: WishLanternItem) {
     if (!this.wishAction) return;
     this.wishAction.send(wish).catch(() => {});
+  }
+
+  // 새로 밝힌 금강좌 발원초를 다른 접속자들과 실시간 공유
+  public broadcastCandle(candle: WishCandleItem) {
+    if (!this.candleAction) return;
+    this.candleAction.send(candle).catch(() => {});
   }
 
   // 상태 구독

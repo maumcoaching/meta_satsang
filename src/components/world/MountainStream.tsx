@@ -246,11 +246,12 @@ export const MountainStream: React.FC = () => {
     return list;
   }, []);
 
-  // 4-B. 다리 기준 상류(북쪽) 양쪽으로 약 3m 가량 다른 색으로 표시되는 강변 바닥 구역 지오메트리
-  const { leftZoneGeo, rightZoneGeo } = useMemo(() => {
+  // 4-B. 다리 기준 상류(북쪽) 양쪽으로 약 3m 가량 깔리는 싱그러운 자연 잔디 구역 지오메트리 & 텍스처
+  const { leftZoneGeo, rightZoneGeo, bankGrassTexture } = useMemo(() => {
     const buildBankStrip = (innerOff: number, outerOff: number, yH: number) => {
       const segs = 28;
       const positions = new Float32Array((segs + 1) * 2 * 3);
+      const normals = new Float32Array((segs + 1) * 2 * 3);
       const uvs = new Float32Array((segs + 1) * 2 * 2);
       const indices: number[] = [];
 
@@ -268,32 +269,74 @@ export const MountainStream: React.FC = () => {
         positions[(vIdx + 1) * 3 + 1] = yH;
         positions[(vIdx + 1) * 3 + 2] = z;
 
+        // 위쪽(+Y) 정방향 법선 명시 (기존 앞뒷면 중복 인덱스로 법선이 0이 되어 검게 보이던 문제 해결)
+        normals[vIdx * 3 + 0] = 0;
+        normals[vIdx * 3 + 1] = 1;
+        normals[vIdx * 3 + 2] = 0;
+        normals[(vIdx + 1) * 3 + 0] = 0;
+        normals[(vIdx + 1) * 3 + 1] = 1;
+        normals[(vIdx + 1) * 3 + 2] = 0;
+
         uvs[vIdx * 2 + 0] = 0;
-        uvs[vIdx * 2 + 1] = u;
-        uvs[(vIdx + 1) * 2 + 0] = 1;
-        uvs[(vIdx + 1) * 2 + 1] = u;
+        uvs[vIdx * 2 + 1] = u * 1.4;
+        uvs[(vIdx + 1) * 2 + 0] = 1.4;
+        uvs[(vIdx + 1) * 2 + 1] = u * 1.4;
 
         if (i < segs) {
           const a = i * 2;
           const b = i * 2 + 1;
           const c = (i + 1) * 2;
           const d = (i + 1) * 2 + 1;
-          indices.push(a, b, c, b, d, c);
           indices.push(a, c, b, b, c, d);
         }
       }
 
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(indices);
-      geo.computeVertexNormals();
       return geo;
     };
 
+    // 싱그러운 강변 명상 잔디 고해상도 캔버스 텍스처
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#4e8436';
+      ctx.fillRect(0, 0, 512, 512);
+
+      const grassColors = [
+        'rgba(124, 184, 78, 0.56)',
+        'rgba(86, 144, 54, 0.50)',
+        'rgba(150, 204, 92, 0.44)',
+        'rgba(58, 102, 38, 0.45)',
+      ];
+      for (let i = 0; i < 4200; i++) {
+        const x = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1) * 512;
+        const y = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1) * 512;
+        const len = 4 + (i % 5) * 1.4;
+        const tilt = ((i % 7) - 3) * 0.9;
+        ctx.strokeStyle = grassColors[i % grassColors.length];
+        ctx.lineWidth = 1.2 + (i % 2) * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + tilt, y - len);
+        ctx.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+
     return {
-      leftZoneGeo: buildBankStrip(-UPSTREAM_BANK_OUTER, -UPSTREAM_BANK_INNER, 0.024),
-      rightZoneGeo: buildBankStrip(UPSTREAM_BANK_INNER, UPSTREAM_BANK_OUTER, 0.024),
+      leftZoneGeo: buildBankStrip(-UPSTREAM_BANK_OUTER, -UPSTREAM_BANK_INNER, 0.026),
+      rightZoneGeo: buildBankStrip(UPSTREAM_BANK_INNER, UPSTREAM_BANK_OUTER, 0.026),
+      bankGrassTexture: tex,
     };
   }, []);
 
@@ -356,59 +399,115 @@ export const MountainStream: React.FC = () => {
         <primitive object={waterShaderMaterial} attach="material" />
       </mesh>
 
-      {/* 2-B. 다리 기준 상류쪽 양쪽으로 3m 가량 다른 색으로 표시된 체험 바닥 구역 */}
+      {/* 2-B. 회향교 상류 양쪽 3m 구역 싱그러운 강변 자연 잔디밭 */}
       <mesh geometry={leftZoneGeo} receiveShadow>
-        <meshStandardMaterial color="#e6ccb2" roughness={0.82} metalness={0.05} side={THREE.DoubleSide} />
+        <meshStandardMaterial map={bankGrassTexture} roughness={0.92} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={rightZoneGeo} receiveShadow>
-        <meshStandardMaterial color="#e6ccb2" roughness={0.82} metalness={0.05} side={THREE.DoubleSide} />
+        <meshStandardMaterial map={bankGrassTexture} roughness={0.92} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* 2-C. 냇물을 따라 천천히 하류로 흘러가며 사라지는 종이배들 ("분노" / "두려움") */}
-      {paperBoats.map((boat) => (
-        <group
-          key={boat.id}
-          ref={(el) => {
-            if (el) boatGroupRefs.current.set(boat.id, el);
-            else boatGroupRefs.current.delete(boat.id);
-          }}
-          position={[getStreamCenterX(boat.startZ), 0.055, boat.startZ]}
-        >
-          {/* 종이배 몸체 (양끝이 뾰족한 전통 종이배 조형) */}
-          <mesh position={[0, 0.03, 0]} scale={[0.52, 0.36, 1.15]} castShadow>
-            <octahedronGeometry args={[0.24, 0]} />
-            <meshStandardMaterial color="#fffbeb" roughness={0.45} />
-          </mesh>
-          {/* 종이배 중앙 삼각 돛 */}
-          <mesh position={[0, 0.13, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
-            <coneGeometry args={[0.13, 0.20, 4]} />
-            <meshStandardMaterial color="#fef3c7" roughness={0.4} />
-          </mesh>
-          {/* 종이배 위에 선명하게 적힌 글씨 ("분노" 또는 "두려움") */}
-          <Html position={[0, 0.34, 0]} center>
-            <div
-              style={{
-                padding: '3px 10px',
-                borderRadius: 12,
-                backgroundColor:
-                  boat.label === '분노'
+      {/* 2-C. 냇물을 따라 천천히 하류로 흘러가며 사라지는 물 위 연등(유등: "분노" / "두려움") */}
+      {paperBoats.map((boat) => {
+        const isAnger = boat.label === '분노';
+        const outerPetalColor = isAnger ? '#fb7185' : '#60a5fa';
+        const innerPetalColor = isAnger ? '#fda4af' : '#bae6fd';
+        return (
+          <group
+            key={boat.id}
+            ref={(el) => {
+              if (el) boatGroupRefs.current.set(boat.id, el);
+              else boatGroupRefs.current.delete(boat.id);
+            }}
+            position={[getStreamCenterX(boat.startZ), 0.055, boat.startZ]}
+          >
+            {/* 물 위에 둥둥 떠 있는 초록 연잎 받침 */}
+            <mesh position={[0, 0.01, 0]} receiveShadow castShadow>
+              <cylinderGeometry args={[0.25, 0.24, 0.016, 18]} />
+              <meshStandardMaterial color="#2f6f3e" roughness={0.75} />
+            </mesh>
+
+            {/* 바깥쪽 연꽃잎 8장 (활짝 핀 전통 유등 연꽃) */}
+            {Array.from({ length: 8 }).map((_, pIdx) => {
+              const ang = (pIdx / 8) * Math.PI * 2;
+              return (
+                <group key={`outer-${pIdx}`} rotation={[0, ang, 0]}>
+                  <mesh position={[0, 0.068, 0.115]} rotation={[0.72, 0, 0]} scale={[0.75, 1.0, 0.45]}>
+                    <coneGeometry args={[0.075, 0.16, 6]} />
+                    <meshStandardMaterial
+                      color={outerPetalColor}
+                      emissive={outerPetalColor}
+                      emissiveIntensity={0.45}
+                      roughness={0.4}
+                    />
+                  </mesh>
+                </group>
+              );
+            })}
+
+            {/* 안쪽 연꽃잎 6장 (촛불을 감싸며 피어난 속꽃잎) */}
+            {Array.from({ length: 6 }).map((_, pIdx) => {
+              const ang = (pIdx / 6) * Math.PI * 2 + 0.25;
+              return (
+                <group key={`inner-${pIdx}`} rotation={[0, ang, 0]}>
+                  <mesh position={[0, 0.085, 0.072]} rotation={[0.42, 0, 0]} scale={[0.68, 1.0, 0.42]}>
+                    <coneGeometry args={[0.06, 0.145, 6]} />
+                    <meshStandardMaterial
+                      color={innerPetalColor}
+                      emissive={innerPetalColor}
+                      emissiveIntensity={0.55}
+                      roughness={0.35}
+                    />
+                  </mesh>
+                </group>
+              );
+            })}
+
+            {/* 연등 가운데 작은 초 & 따뜻한 황금빛 불꽃 + 은은한 빛 오라 */}
+            <mesh position={[0, 0.055, 0]}>
+              <cylinderGeometry args={[0.022, 0.024, 0.07, 10]} />
+              <meshStandardMaterial color="#fffbeb" roughness={0.5} />
+            </mesh>
+            <mesh position={[0, 0.115, 0]}>
+              <coneGeometry args={[0.018, 0.055, 8]} />
+              <meshBasicMaterial color="#fef08a" />
+            </mesh>
+            <mesh position={[0, 0.10, 0]}>
+              <sphereGeometry args={[0.14, 12, 10]} />
+              <meshBasicMaterial
+                color="#fde047"
+                transparent
+                opacity={0.28}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
+              />
+            </mesh>
+
+            {/* 연등 위에 선명하게 적힌 글씨 ("분노" 또는 "두려움") */}
+            <Html position={[0, 0.36, 0]} center>
+              <div
+                style={{
+                  padding: '3px 10px',
+                  borderRadius: 12,
+                  backgroundColor: isAnger
                     ? 'rgba(153, 27, 27, 0.88)'
                     : 'rgba(30, 58, 138, 0.88)',
-                color: '#fef3c7',
-                border: '1px solid rgba(254, 243, 199, 0.7)',
-                fontSize: 13,
-                fontWeight: 700,
-                fontFamily: "'Noto Serif KR', serif",
-                whiteSpace: 'nowrap',
-                pointerEvents: 'none',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-              }}
-            >
-              ⛵ {boat.label}
-            </div>
-          </Html>
-        </group>
-      ))}
+                  color: '#fef3c7',
+                  border: '1px solid rgba(254, 243, 199, 0.7)',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  fontFamily: "'Noto Serif KR', serif",
+                  whiteSpace: 'nowrap',
+                  pointerEvents: 'none',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+                }}
+              >
+                🏮 {boat.label}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
 
       {/* 3. 개천 기슭을 따라 놓인 자연석 강돌과 바위들 */}
       {bankRocks.map((rock, idx) => (

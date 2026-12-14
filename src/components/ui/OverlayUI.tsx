@@ -723,7 +723,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
           {showStreamGuide && (
             <div style={{ overflowY: 'auto', paddingRight: 6 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                <span style={{ fontSize: 24 }}>⛵</span>
+                <span style={{ fontSize: 24 }}>🏮</span>
                 <h2
                   style={{
                     margin: 0,
@@ -756,19 +756,19 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
                 }}
               >
                 <p style={{ marginTop: 0 }}>
-                  이곳은 마음속에 머물고 있는 무거운 감정들을 종이배에 실어 맑은 시냇물에 흘려보내는 공간입니다.
+                  이곳은 마음속에 머물고 있는 무거운 감정들을 연등에 실어 맑은 시냇물에 흘려보내는 공간입니다.
                 </p>
                 <p style={{ color: '#fde68a', fontSize: 14 }}>
                   (상세 설명서 내용은 추후 전달해 주시면 이 영역에 그대로 반영됩니다.)
                 </p>
                 <p style={{ marginBottom: 0 }}>
-                  아래의 <strong>‘분노’</strong> 또는 <strong>‘두려움’</strong> 버튼을 누르면, 해당 글씨가 적힌 종이배가 냇물에 띄워져 하류로 천천히 흘러가며 사라집니다.
+                  아래의 <strong>‘분노’</strong> 또는 <strong>‘두려움’</strong> 버튼을 누르면, 해당 글씨가 적힌 연등이 냇물에 띄워져 하류로 천천히 흘러가며 사라집니다.
                 </p>
               </div>
             </div>
           )}
 
-          {/* 하단 '분노' / '두려움' 종이배 띄우기 버튼 (3초 후에도 그대로 남아 언제든 선택 가능) */}
+          {/* 하단 '분노' / '두려움' 연등 띄우기 버튼 (3초 후에도 그대로 남아 언제든 선택 가능) */}
           <div
             style={{
               marginTop: showStreamGuide ? 20 : 0,
@@ -780,7 +780,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
             }}
           >
             <span style={{ fontSize: 13, color: '#d6d3d1', textAlign: 'center' }}>
-              흘려보낼 마음을 선택해 주세요
+              연등에 실어 흘려보낼 마음을 선택해 주세요
             </span>
             <div style={{ display: 'flex', gap: 14 }}>
               <button
@@ -804,7 +804,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
                   gap: 8,
                 }}
               >
-                <span>⛵</span>
+                <span>🏮</span>
                 <span>분노</span>
               </button>
 
@@ -829,7 +829,7 @@ export const OverlayUI: React.FC<OverlayUIProps> = ({
                   gap: 8,
                 }}
               >
-                <span>⛵</span>
+                <span>🏮</span>
                 <span>두려움</span>
               </button>
             </div>

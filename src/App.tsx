@@ -70,7 +70,7 @@ export const App: React.FC = () => {
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [0, 1.65, 37.15], fov: 50, near: 0.1, far: 150 }}
+        camera={{ position: [0, 1.65, 37.15], fov: 50, near: 0.1, far: 460 }}
         gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
       >
         <Experience />

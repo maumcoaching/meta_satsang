@@ -30,10 +30,10 @@ export const Ground: React.FC = () => {
 
   return (
     <group>
-      {/* 1. 드넓은 잔디 지형 */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
-        <planeGeometry args={[120, 120]} />
-        <meshStandardMaterial color="#556b43" roughness={0.9} metalness={0.05} />
+      {/* 1. 드넓은 잔디 지형 (주변 산기슭까지 빈틈없이 이어지도록 260m 확장) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-10, -0.01, 8]} receiveShadow>
+        <planeGeometry args={[260, 260]} />
+        <meshStandardMaterial color="#4e683e" roughness={0.92} metalness={0.04} />
       </mesh>
 
       {/* 2. 대청마루 앞마당 다져진 흙/마사토 마당 */}
